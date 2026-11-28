@@ -250,7 +250,7 @@ function drawAll(D) {
   const [wa, aa] = within("am"), [wp, ap] = within("pm");
   // One row per tester (alex 2026-11-26): every notification on or off, and whether the phone lets them arrive.
   // Older phones that haven't sent the new switches yet show a dash.
-  { const val = (v, y = "On") => v == null || v === "" ? `<td class="n">–</td>` : v === "off" ? `<td class="n">Off</td>` : v === "-" ? `<td class="n">Friends not open</td>` : `<td>${esc(v === "on" ? y : /^\d/.test(v) ? hm(v) : v)}</td>`;
+  { const val = (v, y = "On") => v == null || v === "" ? `<td class="n">–</td>` : v === "off" ? `<td class="n">Off</td>` : v === "-" ? `<td class="n">Old app</td>` : `<td>${esc(v === "on" ? y : /^\d/.test(v) ? hm(v) : v)}</td>`;
     const ago = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
     const rows = testers.map((t, i) => [t, nud[i]]).sort((a, b) => b[0].seen - a[0].seen);
     const allow = (n) => n.allow === "yes", anyNudge = (n) => [n.am, n.pm].some((x) => x && x !== "off"), off = (n) => !anyNudge(n) && n.fr !== "on";
@@ -259,6 +259,7 @@ function drawAll(D) {
       (known.length ? bars([["Phone allows notifications", known.filter(([, n]) => allow(n)).length], ["Has a morning or evening nudge on", known.filter(([, n]) => anyNudge(n)).length], ["Has Friends notifications on", known.filter(([, n]) => n.fr === "on").length], ["Has everything off", known.filter(([, n]) => off(n)).length]], known.length) : "") +
       (rows.length ? `<div class="tbl"><table><thead><tr><th>Tester</th><th>Phone allows</th><th>Start your day</th><th>End your day</th><th>Card reminders</th><th>Friends</th><th>Last open</th></tr></thead><tbody>${rows.map(([t, n]) =>
         `<tr${n.allow === "no" ? ' style="opacity:.5"' : ""}><td>${esc(t.code)}</td>${n.allow ? `<td>${n.allow === "yes" ? "Yes" : "No"}</td>` : `<td class="n">–</td>`}${val(n.am)}${val(n.pm)}${val(n.card)}${val(n.fr)}<td>${ago(t.seen)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">No testers yet.</p>`) +
+      (rows.some(([, n]) => n.fr === "-") ? `<p class="note">"Old app" under Friends: that phone last reported from a version before Friends opened for everyone (28 Nov). It shows the real switch once the tester opens the new version.</p>` : "") +
       `<p class="note">The weekly recap reminder has no switch: it reaches everyone whose phone allows notifications.</p>` +
       (by("notif_card").length ? `<p class="note">The one-time "Turn on notifications?" card</p>` + bars([["Saw it", new Set(by("notif_card").map((e) => e.code)).size],
         ["Allowed notifications from it", new Set(by("notif_card_on").filter((e) => e.val === "allowed").map((e) => e.code)).size],
