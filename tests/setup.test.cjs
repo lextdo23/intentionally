@@ -120,7 +120,11 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await p.waitForTimeout(4200); await shot(p, "7b-deck-ready");
     const dates = await top(p).locator(".dr-card .dr-date").allTextContents();
     check(/^Mon /.test(dates[11]) && /^Sun /.test(dates[17]), "the fan is this week, Monday to Sunday");
-    await btn(p, "Start your first day").click(); await p.waitForTimeout(800);
+    // Day one follows the time setup finished (js/firstday.js; tests/first-day.test.cjs checks each window): after 8pm
+    // the screen says the first card comes tomorrow morning and the button is just Okay.
+    const late = await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")).first.w === "late");
+    check(late ? await top(p).getByText("Your first card comes tomorrow morning.").count() === 1 : true, "after 8pm it says the first card comes tomorrow morning");
+    await btn(p, late ? "Okay" : "Start your first day").click(); await p.waitForTimeout(800);
     check(!(await p.$("#acct")) && await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")).seen.setup === 1), "then home, and setup is done");
     await p.reload(); await p.waitForTimeout(1800);
     check(!(await p.$("#acct")), "and isn't shown again");
@@ -157,7 +161,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await btn(p, "Not now").click(); await p.waitForTimeout(500);
     await btn(p, "Don't share").click(); await p.waitForTimeout(500);
     check(/Your deck is ready/.test(await text(p)), "and still the deck");
-    await btn(p, "Start your first day").click(); await p.waitForTimeout(800);
+    await btn(p, /^(Start your first day|Okay)$/).click(); await p.waitForTimeout(800);
     check(!(await p.$("#acct")), "then home");
     await p.reload(); await p.waitForTimeout(1800);
     check(!(await p.$("#acct")), "and nothing more is asked");
