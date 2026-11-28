@@ -9,7 +9,8 @@
 // - Kept with the day: d.crumbs = [{ t, f, n }]. t = when (ms, from now()), f = band 0-4 or -1 for not sure,
 //   n = their words (left out when empty). They travel with the day's backup like everything else in a day.
 // - Kept so people can look back (Your days, tap a day), and shown at the start of the evening check-in, where the
-//   feelings step leads with words from the crumbs' bands. NEVER counted: not in charts, stats, "What seems to
+//   feelings step leads with words from the crumbs' bands. NEVER counted (apart from today's number on the home
+//   button, alex 2026-11-28): not in charts, stats, "What seems to
 //   help you", the weekly look back or the doctor summary. Morning and evening check-ins stay the only mood data.
 // - Tester mode logs only that things happened (and whether words were added, 0 or 1), never the face or the words.
 import { h, dayKey, clock12, CHART_COL } from "./util.js";
@@ -60,6 +61,10 @@ export function face(f, size = 56) {
 // and size, but no glass, a fine solid ring, no plus and a faded face, so there's nothing to add. Not the dashed ring,
 // which means a level hasn't opened something yet. Tapping it says why and when it opens again (a new day, 4am), and
 // offers today's crumbs when there are some, since they can still be changed.
+// Today's count (alex 2026-11-28, option F on the "Crumbs count on home" canvas): once a crumb is dropped, the button
+// widens to say "1 crumb", "3 crumbs" beside the face, so people can see how many they've left. Today only (a new day
+// starts again, and no total is ever kept, so it never becomes a score); faded with the rest once the day is ended.
+export const countWords = (n) => (n === 1 ? "1 crumb" : `${n} crumbs`);
 let maskN = 0;
 export function button(onSaved, { closed = false } = {}) {
   const id = "crumb-cut-" + ++maskN, id2 = id + "p";
@@ -73,15 +78,16 @@ export function button(onSaved, { closed = false } = {}) {
     h("defs", null, cut, plus),
     h("circle", { cx: "11", cy: "13", r: "9", fill: "currentColor", mask: `url(#${id})` }),
     closed ? null : h("circle", { cx: "19", cy: "5", r: "4.1", fill: "currentColor", mask: `url(#${id2})` }));
+  const n = ofDay().length, count = n ? h("span.crumb-n", null, countWords(n)) : null, cls = n ? ".counted" : "";
   if (closed) {
-    const b = h("button.round.crumb-btn.closed", { "aria-disabled": "true", "aria-label": "Crumbs, closed for tonight", onclick: () => {
+    const b = h(`button.round.crumb-btn.closed${cls}`, { "aria-disabled": "true", "aria-label": n ? `${countWords(n)} today, closed for tonight` : "Crumbs, closed for tonight", onclick: () => {
       log("crumb_closed_tap");
       const some = ofDay().length > 0;
       bubble(b, "Crumbs are closed for tonight.", " They open again in the morning.", some ? "See today's crumbs ›" : null, () => openToday(onSaved));
-    } }, svg);
+    } }, svg, count);
     return b;
   }
-  return h("button.round.crumb-btn", { "aria-label": "Drop a crumb", onclick: () => { log("crumb_open"); open({ onSaved }); } }, svg);
+  return h(`button.round.crumb-btn${cls}`, { "aria-label": n ? `${countWords(n)} today. Drop a crumb` : "Drop a crumb", onclick: () => { log("crumb_open"); open({ onSaved }); } }, svg, count);
 }
 
 // Today's crumbs in a sheet, from the closed button: tap one to change or remove it.
