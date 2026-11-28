@@ -21,6 +21,7 @@ import { homeCard } from "./draw.js";
 import { step as makeStep } from "./checkin.js";
 import { roundBtn } from "./ui.js";
 import { now } from "./clock.js";
+import * as firstday from "./firstday.js";
 
 export const due = () => { const s = store.get(); return account.shouldAsk() && !s.started && !(s.seen || {}).setup; };
 
@@ -197,7 +198,8 @@ function finish() {
   const s = store.get(); s.seen = s.seen || {}; s.seen.setup = 1; store.save();
   // Only reaches the service if they said yes to testing a moment ago: how setup went, as numbers and the app's own words.
   tester.log("setup", { hs: memo.hs, path: memo.path, acct: memo.acct || "none", n: memo.n, secs: Math.round((Date.now() - t0()) / 1000) });
-  if (memo.picked) return account.slide(deckReady);
+  // A new deck: day one follows the time they finished (js/firstday.js). Tester log first_window (am / day / late).
+  if (memo.picked) { tester.log("first_window", firstday.mark()); return account.slide(deckReady); }
   done();
 }
 function done() { tester.log("setup_done", memo.picked ? "deck" : "back"); memo = null; account.closeLayer("done"); }
@@ -222,9 +224,11 @@ function deckReady() {
     const c = h("div.dr-card", { style: { zIndex: String(k + 1) } }, h("span.dr-date", null, j >= 0 ? days[j] : today));
     stage.append(c); return c;
   });
+  // After 8pm the first card comes tomorrow morning (js/firstday.js), so the screen says so and the button is just Okay.
+  const late = firstday.noCard();
   const text = h("div.dr-text", null, h("h1.acct-title", null, "Your deck is ready"),
-    h("p.acct-text", null, `${count} cards for `, ...and(names), "."));
-  const go = h("button.btn-main", { onclick: () => done() }, "Start your first day");
+    h("p.acct-text", null, `${count} cards for `, ...and(names), "."), late ? h("p.acct-text", null, firstday.TOMORROW) : null);
+  const go = h("button.btn-main", { onclick: () => done() }, late ? "Okay" : "Start your first day");
   const el = h("div.acct-screen.setup-deck", { role: "group", "aria-label": `Your deck is ready. ${count} cards for ${names.join(", ")}.` },
     h("div.dr-holder", null, glow, stage), text, h("div.acct-bottom", null, go));
   requestAnimationFrame(() => play(cards, glow, text, go));
