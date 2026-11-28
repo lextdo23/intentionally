@@ -68,6 +68,9 @@ function phone(n) {
   const mia = await person("mia.k", "Mia"), josh = await person("josh_r", "Josh"), sam = await person("sam", "Sam"), ana = await person("ana"), lee = await person("lee");
   await befriend(josh, "josh_r", mia, "mia.k"); await befriend(sam, "sam", mia, "mia.k"); await befriend(ana, "ana", mia, "mia.k"); await befriend(sam, "sam", josh, "josh_r");
   const book = made["Accountsbook"] || env.ACCOUNTS.get("book");
+  // Moments and "I see you"s wait for the 1pm and 7pm bundles (alex 2026-11-28). These checks are about the words
+  // and the hourly rule, so here they go as soon as the hourly rule allows; the bundles have their own checks.
+  const realSlot = book.pSlot; book.pSlot = (r, t) => book.pDue(r, t);
   const jp = phone(1), mp = phone(2);
   await josh.post("/a/f/pings", { on: true, sub: jp.sub, tz: "Australia/Sydney" });
   await mia.post("/a/f/pings", { on: true, sub: mp.sub, tz: "Australia/Sydney" });
