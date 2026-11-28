@@ -1,5 +1,5 @@
 // Daydeck (test build). Home: the greeting, a peek at your week, the sun, and one main button.
-import { h, CHART_COL as MOOD_COL, moodWord, dayKey, keyDate, smoothPath, DAY_NAME, MONTH, LIFELINE, reduceMotion, clock12 } from "./util.js";
+import { h, CHART_COL as MOOD_COL, moodWord, dayKey, keyDate, addDays, smoothPath, DAY_NAME, MONTH, LIFELINE, reduceMotion, clock12 } from "./util.js";
 import { now, greeting, setOffsetDays } from "./clock.js";
 import * as store from "./store.js";
 import { morning, evening } from "./checkin.js";
@@ -39,6 +39,7 @@ import * as notifCard from "./notif-card.js";
 import { wordmark } from "./wordmark.js";
 import * as setup from "./setup.js";
 import * as when from "./when.js";
+import * as firstday from "./firstday.js";
 
 // Card with a friend (js/together.js): what home last showed for it, so a fresh look at the service redraws only on a change.
 // What home shows for it: the line, or the quiet row for people with no friends yet (which needs Friends loaded).
@@ -313,9 +314,12 @@ function render(moment) {
   early();
   wrapped.applyPlan();   // a rest day kept for this week arrives on its own
   const st = store.get(), k = dayKey(), today = st.days[k] || {}, t = new Date(now()), hr = t.getHours();
-  const needAM = !today.sleep, ended = today.mood != null;
+  // Day one follows the time setup finished (js/firstday.js, alex 2026-11-28): after 10am no sleep check-in, after 8pm
+  // no card (the first one comes tomorrow morning), and between the two the card is the main thing all day.
+  const noAM = firstday.noSleep(k), late = firstday.noCard(k), cardDay = firstday.cardDay(k);
+  const needAM = !today.sleep && !noAM, ended = today.mood != null;
   const dayN = st.started ? Math.round((keyDate(k) - keyDate(st.started)) / 864e5) + 1 : 1;
-  const topLine = `${DAY_NAME[t.getDay()]} ${t.getDate()} ${MONTH[t.getMonth()]}` + (dayN <= 7 ? ` · Day ${dayN} of your first week` : "");
+  const topLine = `${DAY_NAME[t.getDay()]} ${t.getDate()} ${MONTH[t.getMonth()]}` + (dayN >= 1 && dayN <= 7 ? ` · Day ${dayN} of your first week` : "");
   const go = (fn, m) => () => fn((saved) => render(saved ? m : null));
   const c = !today.rest && today.card && today.card.id ? today.card : null;
   const did = !!(c && (c.done || c.how >= 1));
@@ -330,17 +334,17 @@ function render(moment) {
   if (bedtime) main = h("button.btn-main.with-ico", { onclick: () => goToSleep(() => render()) }, moonIcon(), h("span", null, "Going to sleep"));
   else if (ended) main = h("button.btn-main.soft", { onclick: changeToday }, "Change today");
   else if (needAM && hr < 15) main = h("button.btn-main", { onclick: startDay }, "Start your day");
-  else if (canDraw && hr < 15) main = h("button.btn-main", { onclick: drawNow }, "Draw your card");
+  else if (canDraw && (hr < 15 || cardDay)) main = h("button.btn-main", { onclick: drawNow }, "Draw your card");
   else main = h("button.btn-main", { onclick: go(evening, "end") }, "End your day");
 
   // The line under the greeting says where the day is.
   let head = ended ? "That's today." : greeting(), line;
   const noted = notedTonight();
   if (ended && noted) line = `Sleep noted at ${clock12(Math.round((new Date(noted.at).getHours() * 60 + new Date(noted.at).getMinutes()) / 5) * 5 % 1440)}.`;
-  else if (ended) line = today.rest ? "Nothing else to do." : c && !did ? "" : "A new card tomorrow morning."; // a skipped card already says "Back in the deck for another day"
+  else if (ended) line = today.rest ? "Nothing else to do." : c && !did ? "" : late ? firstday.TOMORROW : "A new card tomorrow morning."; // a skipped card already says "Back in the deck for another day"
   else if (needAM && hr < 15) line = "How did you sleep?";
   else if (today.rest) line = "No card today.";
-  else if (!c) line = needAM ? "End your day whenever you're ready." : canDraw && hr < 15 ? "Next, your card." : canDraw ? "Tap the card to draw." : "End your day whenever you're ready.";
+  else if (!c) line = late ? firstday.TOMORROW : needAM ? "End your day whenever you're ready." : canDraw && (hr < 15 || cardDay) ? "Next, your card." : canDraw ? "Tap the card to draw." : "End your day whenever you're ready.";
   else if (!did) line = dayN <= 7 ? "Done it? Tap “I did it” on your card." : "Do your card any time today.";
   else line = "Next, end your day tonight.";
 
@@ -382,6 +386,8 @@ function render(moment) {
   const felt = c && c.felt || [];
   const ph = { photo: k, develop: moment === "photo", turn: turnPh }; turnPh = false;
   if (c) card = homeCard(c.id, ended ? { state: did ? "done" : "skip", felt, ...ph } : did ? { state: "done", flip: moment === "did", felt, ...ph } : { state: "up", onDid: markDid, onCam: cam, photo: k });
+  // Signed up after 8pm: tomorrow's card waits face down, dated tomorrow once today is ended, and a tap does nothing.
+  else if (late && !today.rest) card = homeCard(null, { state: "down", date: ended ? keyDate(addDays(k, 1)).getTime() : null });
   else if (!today.rest && !ended && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
 
   // A new level takes the moment: the greeting turns gold, "Level 4."

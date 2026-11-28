@@ -16,6 +16,7 @@ import { pickSteps, needsRepick, repickSteps } from "./pillars.js";
 import * as library from "./library.js";
 import { now } from "./clock.js";
 import * as when from "./when.js";
+import * as firstday from "./firstday.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.
@@ -32,6 +33,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? 0 : ms));
 // Is a card still to draw today? Not on a rest day, and not once one is kept.
 export function cardDue(k = dayKey()) {
   const d = store.get().days[k] || {};
+  if (firstday.noCard(k)) return false;   // signed up after 8pm: the first card is tomorrow (js/firstday.js)
   return !d.rest && !(d.card && d.card.id) && d.mood == null && deck.dealable(k).length >= 3;
 }
 
@@ -432,7 +434,7 @@ const EDGE = 3, EDGE_LAYERS = EDGE * 4 + 1;
 const feltEl = (felt) => h("span.felt-word", null, felt[0] + (felt.length > 1 ? ` +${felt.length - 1}` : ""));
 // foot (alex 2026-11-27, js/stack.js): a card from the stack builds its own foot in place of "I did it"; tag adds words
 // after the pillar ("Love · Sat 5 Dec").
-export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onDid, photo, develop = false, turn = false, onCam, foot: ownFoot, tag } = {}) {
+export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onDid, photo, develop = false, turn = false, onCam, foot: ownFoot, tag, date } = {}) {
   timers.forEach(clearTimeout); timers = [];
   const el = cardEl(id || null, { tag: "div", info: state === "up" || state === "done" }); el.classList.add("home-card");
   // A gilded edge (alex 2026-11-23, option B): thin gold layers between the two faces, so turning it shows a thickness.
@@ -466,7 +468,7 @@ export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onD
     foot.append(felt && felt.length ? feltEl(felt) : size, tickEl(c));
   }
   // The Daydeck back carries the day's date in its corner (alex 2026-11-23): Daydeck is a deck of days.
-  if (state === "down") back.append(h("span.card-date", { "aria-hidden": "true" }, new Date(now()).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "")));
+  if (state === "down") back.append(h("span.card-date", { "aria-hidden": "true" }, new Date(date || now()).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "")));
   if (state === "skip") { back.classList.add("marked"); back.append(h("span.dot", { "aria-hidden": "true" }), h("span.done-task", null, "Back in the deck for another day")); }
   if (tag) { const ct = el.querySelector(".front .ctag"); if (ct) ct.append(` · ${tag}`); }
   if (state === "up" && ownFoot) { const size = el.querySelector(".front .size"), foot = h("span.card-foot.own-foot"); size.replaceWith(foot); ownFoot(foot, size); }
