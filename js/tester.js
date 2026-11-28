@@ -6,6 +6,7 @@
 // the app's own lists, never anything the person typed. If a feature needs a new KIND of data that the
 // consent screen below doesn't cover, add it to SHARED and bump CONSENT so testers are asked again.
 import * as store from "./store.js";
+import { isOpen } from "./levels.js";
 import { now } from "./clock.js";
 import { dayKey } from "./util.js";
 import { SLEEP_TAGS, SLEEP_MORE, FEELINGS } from "./words.js";
@@ -140,8 +141,10 @@ async function version() {
 // phone allows notifications at all ("yes" / "no"). Choices only, under the tester code, like everything else here.
 function switches(s) {
   const n = s.notify || {}, at = (x) => (x ? (x.on ? x.t : "off") : "off");
+  // Friends is open for everyone from day one (alex 2026-11-28), so this no longer waits on home having drawn the pill:
+  // reading the page sent "-" (shown as "Friends not open") if the phone reported before home was on screen.
   let fr = "-";
-  if (document.body.classList.contains("friends-open")) {
+  if (isOpen("friends")) {
     try { const l = JSON.parse(localStorage.getItem("daydeck-friends")) || {}; fr = l.pings === true || (l.pings == null && !l.pingAsk) ? "on" : "off"; } catch { fr = "on"; }
   }
   return { am: at(n.am), pm: at(n.pm), card: n.card && n.card.on === false ? "off" : "on", fr,
