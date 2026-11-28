@@ -23,6 +23,13 @@ const { checker } = require("./helpers.cjs");
   check(when.forCard(9) === "ask" && when.forCard(173) === "dinner" && when.forCard(180) === "lunch" && when.forCard(405) === null && when.forCard(2) === null,
     "any time asks; tonight goes to After dinner; lunch cards go to Lunch; all-day and when-it-comes-up skip it");
 
+  // Asked after the second End your day, so night one stays quiet.
+  { const s0 = store.get(), y = util.addDays(util.dayKey(), -1), y2 = util.addDays(util.dayKey(), -2);
+    s0.when = {}; s0.days = { [y]: { mood: 4 } }; store.save();
+    check(!when.offerOK(), "one evening done: moments aren't asked yet");
+    s0.days[y2] = { mood: 4 }; store.save();
+    check(when.offerOK(), "two evenings done: moments are asked"); s0.days = {}; store.save(); }
+
   // Moments: the next three still ahead, earliest first, then Now.
   const s = store.get(), d = new Date(), at = d.getHours() * 60 + d.getMinutes();
   const hm = (m) => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;

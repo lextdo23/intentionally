@@ -1,5 +1,5 @@
 // Choosing when (alex 2026-11-28, thread "Build choosing when to do cards"; plan https://claude.ai/artifact/RkJHJcZ4mZQSZygZzqcmAZ).
-// People pick their moments once (after their first End your day), from a short list, each with a rough time, with a
+// People pick their moments once (after their second End your day), from a short list, each with a rough time, with a
 // separate weekday and weekend set. Keeping a card then asks "Keep it for" with their next 3 moments plus Now (every
 // button one size). Cards tagged for one time (js/card-when.js) skip the question. One backup reminder a little after
 // the moment (none for Now), in place of the fixed card reminders. If the moment passes, End your day asks "Still got
@@ -94,8 +94,9 @@ export function buttons(ids, current, pick) {
 }
 
 // ---------------- Setting up moments ----------------
-// Asked once, after the first End your day (alex's plan), and from Settings (Your moments).
-export const offerOK = () => { const w = data(); return !isSet() && !(w && w.asked) && Object.values(store.get().days || {}).some((d) => d && d.mood != null); };
+// Asked once, after the second End your day (alex 2026-11-28), and from Settings (Your moments).
+// After the second evening check-in, so night one stays quiet (alex 2026-11-28), like Crumbs and the tester invite.
+export const offerOK = () => { const w = data(); return !isSet() && !(w && w.asked) && Object.values(store.get().days || {}).filter((d) => d && d.mood != null).length >= 2; };
 export function setup(onDone, from = "offer") {
   const s = store.get(), w = s.when = s.when || {};
   w.asked = 1; store.save();

@@ -1,6 +1,6 @@
 # Handoff: the morning notification, card when-tags, and choosing when
 
-Status as of 2026-11-28: **build 1 (the morning notification) shipped from another thread** (PR #176, `js/morning.js`), which replaced this thread's first version (#172, closed). The "Build 1" section below is kept as background; the code it names (`js/findings.js`, `showMorning`, `findLine`) is not in the app. **Builds 2 and 3 (card when-tags, choosing when) are built** on `claude/choose-when`, on top of main (app version d170). Build 9 waits for a few weeks of tester data. The full rules are in `CLAUDE.md` under "Choosing when to do the card".
+Status as of 2026-11-28: **build 1 (the morning notification) shipped from another thread** (PR #176, `js/morning.js`), which replaced this thread's first version (#172, closed). The "Build 1" section below is kept as background; the code it names (`js/findings.js`, `showMorning`, `findLine`) is not in the app. **Builds 2 and 3 (card when-tags, choosing when) are built** on `claude/choose-when`, on top of main (app version d171). Build 9 waits for a few weeks of tester data. The full rules are in `CLAUDE.md` under "Choosing when to do the card".
 
 - Plan doc: https://claude.ai/artifact/RkJHJcZ4mZQSZygZzqcmAZ ("Part 1" and "Card when-tags")
 - Mockup canvas: https://claude.ai/artifact/RbbLTLQtdLBHdKFvBBsr66 (Keep it for, On home, The reminder, If the moment passed)
@@ -82,7 +82,7 @@ Add the tag to `cards/RULES.md` and make the card checker require it (see "Cards
 
 ## Build 3: choosing when (BUILT: js/when.js, the hand in js/draw.js, home chip in js/main.js, Still got a minute? in js/checkin.js, cardTimes in js/notify.js)
 
-- **Setting up moments:** after the first End your day, people pick their moments from a list: Breakfast, On the way, Lunch, After work or After class, After dinner. Each has a rough time they can adjust. **Separate weekday and weekend sets.**
+- **Setting up moments:** after the second End your day (alex 2026-11-28), people pick their moments from a list: Breakfast, On the way, Lunch, After work or After class, After dinner. Each has a rough time they can adjust. **Separate weekday and weekend sets.**
 - **"Keep this one" becomes "Keep it for"** in the draw: their top 3 moments plus **Now**, all buttons one size (DESIGN.md 13b).
 - **Tagged cards:** "tonight only" and "time of day" cards go straight to their moment (no question); "all day" and "when it comes up" skip the question; dated cards keep their own flow.
 - **Home:** a small chip on today's card shows the moment; tapping it changes today's moment only.
@@ -103,6 +103,6 @@ Add the tag to `cards/RULES.md` and make the card checker require it (see "Cards
 - Run `tools/test-all.sh` before saving; the relevant single tests are `tests/recap-nudge.test.cjs`, `tests/notif-*.test.cjs`, `tests/helps.test.cjs`, `tests/sleep-pattern.test.cjs`.
 
 ## Notes from building 2 and 3
-- Moments are asked after the first End your day, as the plan says. That's earlier than "night one stays quiet" (Crumbs and the tester invite wait); flagged for alex.
+- Moments are asked after the second End your day (alex 2026-11-28), so night one stays quiet like Crumbs and the tester invite.
 - Own cards picked with an extra ("Pick my own") don't get a moment yet.
 - Moment times in the setup sheet step in 15 minutes.
