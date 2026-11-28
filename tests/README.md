@@ -29,3 +29,4 @@ Run one from the repo folder with Node and Playwright (already on Claude's machi
     node tests/suggest.test.cjs       (People you may know: just alex for someone nobody invited, else friends of friends by friends in common; who is never shown)
     node tests/week-one.test.cjs      (week one: "Your first three days" after the third evening, the first lifts, the "So far" sleep line; SHOTS=1)
     node tests/crumbs.test.cjs        (Crumbs: off by default, the offer, the face button beside the week, the sheet, crumbs at the end of the day, Settings)
+    node tests/starter.test.cjs       (the starter deck: days 1 to 3 deal only easy tiny cards from your own deck)
