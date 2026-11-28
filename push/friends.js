@@ -50,7 +50,10 @@ import { ping, pushable } from "./webpush.js";
 
 const DAY = 86400000;
 const HOUR = 3600000;
-export const PINGS = { gap: HOUR, quietFrom: 22, quietTo: 8, ttl: 6 * HOUR };
+export const PINGS = { gap: HOUR, quietFrom: 22, quietTo: 8, ttl: 6 * HOUR, bundles: [13, 19] };
+// Paced by kind (alex 2026-11-28, research: bundling lowers stress, people value what's aimed at them): requests,
+// comments, replies and shared dates come as soon as the rules allow; friends' new moments and "I see you"s wait for
+// one of two bundles a day (1pm and 7pm where that phone is). Whatever is waiting goes in the same notification.
 export const LIMITS = { friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000 };
 const PICS = ["flower", "smile", "frog", "cat", "bunny", "bear", "chick", "sprout"];
 const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"];
@@ -924,13 +927,25 @@ export const friendMethods = {
     if (h < PINGS.quietTo) return t + (PINGS.quietTo - h) * HOUR - past;
     return t;
   },
+  // The next bundle time (1pm or 7pm on this phone's clock) at or after the earliest the rules allow.
+  pSlot(row, t = Date.now()) {
+    const at = this.pDue(row, t), tz = row.tz || "Australia/Sydney";
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: tz, hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" })
+      .formatToParts(new Date(at)).map((x) => [x.type, Number(x.value)]));
+    const into = ((parts.hour % 24) * 60 + parts.minute) * 60e3 + parts.second * 1000;
+    const next = PINGS.bundles.map((h) => h * HOUR).find((x) => x >= into);
+    return next != null ? at + next - into : at + 24 * HOUR - into + PINGS.bundles[0] * HOUR;
+  },
+  // When to tell this phone, with one more thing waiting: straight away (direct) or at the next bundle, but never
+  // later than a time already set.
+  pWhen(r, direct) { const t = direct ? this.pDue(r) : this.pSlot(r); return r.due ? Math.min(r.due, t) : t; },
   // A new moment (not an edit): every friend who turned notifications on (and hasn't hidden this person) gets told
   // about it, in time. Each phone keeps the list of moments waiting to be told (at most 50).
   async pQueue(ownerId, momentId) {
     const rows = this.rows(`SELECT f.* FROM fpings f WHERE f.user IN (SELECT b FROM pals WHERE a = ?) AND f.user NOT IN (SELECT owner FROM hides WHERE who = ?)`, ownerId, ownerId);
     for (const r of rows) {
       const pend = JSON.parse(r.pend || "[]").concat(momentId).slice(-50);
-      this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), r.due || this.pDue(r), r.user);
+      this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), this.pWhen(r, false), r.user);
     }
     await this.pWake();
   },
@@ -940,7 +955,7 @@ export const friendMethods = {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;
     const key = "r:" + fromId, pend = JSON.parse(r.pend || "[]").filter((x) => x !== key).concat(key).slice(-50);
-    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), r.due || this.pDue(r), r.user);
+    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), this.pWhen(r, true), r.user);
     await this.pWake();
   },
   // A new comment on your moment (alex 2026-11-26): kept in the same waiting list, marked "c:", told by the same rules.
@@ -948,7 +963,7 @@ export const friendMethods = {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;
     const pend = JSON.parse(r.pend || "[]").concat("c:" + cid).slice(-50);
-    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), r.due || this.pDue(r), r.user);
+    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), this.pWhen(r, true), r.user);
     await this.pWake();
   },
   // A reply to your comment (alex 2026-11-26): kept in the same waiting list, marked "y:", told by the same rules.
@@ -956,16 +971,16 @@ export const friendMethods = {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;
     const pend = JSON.parse(r.pend || "[]").concat("y:" + cid).slice(-50);
-    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), r.due || this.pDue(r), r.user);
+    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), this.pWhen(r, true), r.user);
     await this.pWake();
   },
   // Someone said "I see you" on your moment (alex 2026-11-27): kept in the same waiting list as "s:<who>:<moment>",
-  // told by the same rules (one an hour, never at night), and dropped if they take it back before then.
+  // told in the next bundle (1pm or 7pm), and dropped if they take it back before then.
   async pSee(toId, whoId, momentId) {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;
     const key = `s:${whoId}:${momentId}`, pend = JSON.parse(r.pend || "[]").filter((x) => x !== key).concat(key).slice(-50);
-    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), r.due || this.pDue(r), r.user);
+    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), this.pWhen(r, false), r.user);
     await this.pWake();
   },
   // Shared dates (alex 2026-11-27): kept in the same waiting list, marked "p?:", told by the same rules.
@@ -973,7 +988,7 @@ export const friendMethods = {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;
     const pend = JSON.parse(r.pend || "[]").filter((x) => x !== key).concat(key).slice(-50);
-    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), r.due || this.pDue(r), r.user);
+    this.sql.exec("UPDATE fpings SET pend = ?, due = ? WHERE user = ?", JSON.stringify(pend), this.pWhen(r, true), r.user);
     await this.pWake();
   },
   // The words for shared dates still worth telling, one line each: "Mia invited you to Date night on Sat 5 Dec",
