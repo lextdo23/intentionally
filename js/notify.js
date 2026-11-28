@@ -5,7 +5,7 @@ import * as store from "./store.js";
 import { dayKey, keyDate, addDays } from "./util.js";
 import { card as cardOf, dayOfUse } from "./deck.js";
 import * as later from "./later.js";
-import * as findings from "./findings.js";
+import * as morning from "./morning.js";
 
 const SERVICE = "https://intentionally-push.lextdo.workers.dev";
 const DAY = 864e5;
@@ -19,6 +19,10 @@ export const blocked = () => supported() && Notification.permission === "denied"
 export const needsInstall = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
 
 export function prefs() { const s = store.get(); s.notify = Object.assign(defaults(), s.notify || {}); return s.notify; }
+// The morning nudge's time (alex 2026-11-28): about 10 minutes after they usually start their day, once there's a
+// week of mornings; the Settings time until then (js/morning.js usualTime). The recap and date mornings follow it,
+// so they still land on the same minute and replace it.
+export const amTime = (s = store.get()) => morning.usualTime(s);
 
 // Asks permission (must come straight from a tap), then signs this phone up for pings. Returns the sign-up, or null.
 // Also used by friend notifications (js/friends.js), which hand it to the service with the account.
@@ -67,19 +71,6 @@ function nextAt(hhmm, done) {
   if (done(store.get().days[dayKey(t)] || {})) t += DAY;
   return t;
 }
-
-// The morning notification comes about 10 minutes after they usually do the morning check-in (alex 2026-11-28),
-// when they're most likely already on their phone: the middle of their last 2 weeks of check-in times, once there are
-// 7. Until then, the time they set in Settings. Never before 5am or after 2pm (a late morning still gets one).
-export const USUAL_NEED = 7;
-export function usualAM(s = store.get(), at = Date.now()) {
-  const from = addDays(dayKey(at), -14), mins = Object.keys(s.days).filter((k) => k >= from && s.days[k].sleep && s.days[k].sleep.at)
-    .map((k) => { const d = new Date(s.days[k].sleep.at); return d.getHours() * 60 + d.getMinutes(); }).filter((m) => m >= 240 && m < 840).sort((a, b) => a - b);
-  if (mins.length < USUAL_NEED) return null;
-  const m = Math.min(840, Math.max(300, mins[Math.floor(mins.length / 2)] + 10)), r = Math.round(m / 5) * 5;
-  return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
-}
-const amTime = (s = store.get()) => (!prefs().am.fixed && usualAM(s)) || prefs().am.t;   // a time they chose themselves wins
 
 // Card reminders (alex 2026-11-17): up to two on a day you kept a card and haven't done it yet. "Lunch and after
 // work": 12:30pm, then 3 hours before your evening nudge. Kept the card after 12:30? Then 3 hours after keeping
@@ -158,11 +149,12 @@ async function keepCardPlan(s) {
     await (await caches.open("nudge-plan")).put("wind", new Response(JSON.stringify({ at: windTimes(s) })));
     await (await caches.open("nudge-plan")).put("recap", new Response(JSON.stringify({ at: recapTimes(s, Date.now(), true) })));
     await (await caches.open("nudge-plan")).put("dates", new Response(JSON.stringify({ at: dateTimes(s) })));
-    // The morning's finding (js/findings.js), settled now so the notification and home say the same thing.
+    // The next morning's words and where a tap goes (js/morning.js). The service worker uses them only on that day.
     const n = prefs();
     if (n.am.on) {
-      const t = nextAt(amTime(s), (d) => !!d.sleep), k = dayKey(t), f = findings.forMorning(k, s);
-      await (await caches.open("nudge-plan")).put("morning", new Response(JSON.stringify(f ? { k, t, id: f.id, title: f.title, body: f.body } : { k, t })));
+      const k = dayKey(nextAt(amTime(s), (d) => !!d.sleep)), was = (n.lines || {})[k], line = morning.pick(s, k);
+      if (was !== line.group) store.save();
+      await (await caches.open("nudge-plan")).put("morning", new Response(JSON.stringify({ k, title: line.title, body: line.body, go: line.go, kind: line.kind })));
     }
   } catch { /* no copy: a ping then gets the morning or evening words */ }
 }

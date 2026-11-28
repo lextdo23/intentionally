@@ -66,6 +66,9 @@ function phone(n) {
     return p;
   };
   const book = made["Accountsbook"] || env.ACCOUNTS.get("book");
+  // Moments and "I see you"s wait for the 1pm and 7pm bundles (alex 2026-11-28). These checks are about the words
+  // and the hourly rule, so here they go as soon as the hourly rule allows; the bundles have their own checks.
+  const realSlot = book.pSlot; book.pSlot = (r, t) => book.pDue(r, t);
   const tick = async () => { await book.alarm(); };
   const mia = await person("mia.k"), josh = await person("josh_r"), sam = await person("sam"), ana = await person("ana");
   await mia.post("/a/f/profile", { name: "Mia" });
@@ -167,6 +170,25 @@ function phone(n) {
   await mia.post("/a/f/pings", { on: true, sub: mp.sub, tz: "Australia/Perth" });
   book.fForget(book.one("SELECT id FROM users WHERE name = 'mia.k'").id);
   check(!book.one("SELECT 1 AS x FROM fpings"), "deleting the account removes the phone's address and keys");
+
+  // ---- Bundles (alex 2026-11-28): moments and "I see you"s wait for 1pm or 7pm; requests come straight away ----
+  book.pSlot = realSlot;
+  await sam.post("/a/f/ask", { username: "ana" }); await ana.post("/a/f/answer", { username: "sam", yes: true });
+  const sp = phone(3), before = pings.length;
+  clock = Date.parse("2026-11-26T23:00:00Z");   // 10am Sydney
+  await sam.post("/a/f/pings", { on: true, sub: sp.sub, tz: "Australia/Sydney" });
+  await share(ana); await tick();
+  check(pings.length === before, "a friend's moment at 10am doesn't ping straight away");
+  check(book.one("SELECT due FROM fpings").due === Date.parse("2026-11-27T02:00:00Z"), "it waits for the 1pm bundle");
+  clock = Date.parse("2026-11-27T02:00:00Z"); await tick();
+  check(pings.length === before + 1 && sp.open(pings[before].body).title === "@ana shared a moment", "then one ping at 1pm");
+  clock = Date.parse("2026-11-27T04:00:00Z"); await share(ana); await tick();   // 3pm
+  check(book.one("SELECT due FROM fpings").due === Date.parse("2026-11-27T08:00:00Z"), "a 3pm moment waits for 7pm");
+  const lee2 = await person("lee2"); clock += 60000; await lee2.post("/a/f/ask", { username: "sam" }); await tick();
+  const w = sp.open(pings[before + 1].body);
+  check(pings.length === before + 2 && w.title === "@lee2 wants to be friends" && /shared a moment/.test(w.body), `a friend request comes straight away, taking the waiting moment with it ("${w.title}" / "${w.body}")`);
+  clock = Date.parse("2026-11-27T09:30:00Z"); await share(ana); await tick();   // 8:30pm
+  check(book.one("SELECT due FROM fpings").due === Date.parse("2026-11-28T02:00:00Z"), "after 7pm, it waits for 1pm the next day");
 
   Date.now = realNow;
   done();

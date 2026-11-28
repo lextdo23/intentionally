@@ -4,7 +4,7 @@ import { now, greeting, setOffsetDays } from "./clock.js";
 import * as store from "./store.js";
 import { morning, evening } from "./checkin.js";
 import { openDraw, cardDue, homeCard, askFelt, handOff, keepTime } from "./draw.js";
-import { openDays } from "./days.js";
+import { openDays, openDay } from "./days.js";
 import { moodSeries, mostlyWord } from "./stats.js";
 import { makeSample } from "./sample.js";
 import { openSheet, roundBtn } from "./ui.js";
@@ -38,7 +38,6 @@ import * as crumbs from "./crumbs.js";
 import * as notifCard from "./notif-card.js";
 import { wordmark } from "./wordmark.js";
 import * as setup from "./setup.js";
-import * as findings from "./findings.js";
 import * as when from "./when.js";
 
 // Card with a friend (js/together.js): what home last showed for it, so a fresh look at the service redraws only on a change.
@@ -207,7 +206,6 @@ function weekRow() {
   if (!cb) return pk || "";
   return h("div.peek-row", null, pk, cb);
 }
-// Crumbs is offered once, after an evening check-in, when home is quiet (same wait as the photos note).
 // Waits for a quiet home (no flow, sheet or camera open), then does fn.
 function whenFree(fn, tries = 0) {
   setTimeout(() => {
@@ -226,6 +224,7 @@ function palSheetWhenFree(k, tries = 0) {
   }, tries ? 1500 : 2400);
 }
 
+// Crumbs is offered once, after an evening check-in, when home is quiet (same wait as the photos note).
 function crumbsWhenFree(tries = 0) {
   setTimeout(() => {
     const busy = ["in-ask", "in-flow", "in-wrap", "in-photos", "in-cards", "in-settings", "in-levels", "in-acct"].some((x) => document.body.classList.contains(x)) || document.querySelector(".sheet-host, .cam, .ph-viewer, .tip-layer");
@@ -468,7 +467,7 @@ function render(moment) {
     levelRow(lvNew),
     weekRow(),
     boxRow(),
-    findLine(needAM && !ended && hr < 15, k) || wrapped.homeLines(() => render()) || "",   // nothing to say: leave the space out (replaceChildren would print "null")
+    wrapped.homeLines(() => render()) || "",   // nothing to say: leave the space out (replaceChildren would print "null")
     words,
     mid,
     h("div.col", { style: { gap: "4px" } }));   // keeps the gap above the pill the card is centred against
@@ -500,22 +499,6 @@ function render(moment) {
   if (lvNew) levelUpMoment(lvNew);
   tips.soon(mo ? 4200 : 1500);   // a new thing a level opened gets its tip once home is quiet (alex 2026-11-18)
 }
-
-// The answer to this morning's notification (alex 2026-11-28, js/findings.js): the first thing on home, in the
-// recap line's place (never both, so the card never moves; the recap line comes back once the morning check-in is
-// done), until then.
-let findLogged = "";
-function findLine(show, k) {
-  const f = show ? findings.today(store.get(), k) : null;
-  if (!f) return null;
-  if (findLogged !== k) { findLogged = k; log("find_seen", String(f.id).split(":")[0]); }
-  return h("div.wr-lines", null, h("div.wr-home.find", null, h("i", { style: { background: "var(--sun)", borderRadius: "50%" } }), h("span", null, f.answer)));
-}
-
-// Friend news the morning notification was keeping (sw.js friendNote): seen once the app is open.
-function seenSocial() { if ("caches" in window) caches.open("nudge-plan").then((c) => c.delete("social")).catch(() => {}); }
-seenSocial();
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") seenSocial(); });
 
 function changeToday() {
   openSheet((panel, close) => {
@@ -629,7 +612,20 @@ if (new URLSearchParams(location.search).get("open") === "friends") {
   const u = new URL(location.href); u.searchParams.delete("open"); history.replaceState(null, "", u.pathname + u.search);
   booted.then(() => setTimeout(openFriendNews, 300));
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.recap) setTimeout(openRecap, 300); if (e.data && e.data.friends) setTimeout(openFriendNews, 300); });
+// The morning notification (alex 2026-11-28, js/morning.js) lands straight on its answer: a part of Your days,
+// scrolled to it with the spotlight, or that day for a memory. Lines that need nothing more open Today as usual.
+// Closing goes back to Today. Only while nothing else is open over home.
+function openMorning(go) {
+  const [what, a, b] = String(go || "").split(":");
+  if ((what !== "days" && what !== "day") || busy() || document.body.classList.contains("in-days")) return;
+  pill.go("today", true);
+  log("am_open", what === "day" ? "day" : a);
+  if (what === "day" && /^\d{4}-\d\d-\d\d$/.test(a || "")) return openDay(a);
+  if (what === "days" && levels.isOpen("days") && "BCDE".includes(a || "x")) openDays(document.querySelector("button.peek"), () => render(), { sec: a, id: a === "D" ? go.slice(7) : null, tab: a === "E" ? b : null });
+}
+{ const go = new URLSearchParams(location.search).get("go");
+  if (go) { const u = new URL(location.href); u.searchParams.delete("go"); history.replaceState(null, "", u.pathname + u.search); booted.then(() => setTimeout(() => openMorning(go), 300)); } }
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.recap) setTimeout(openRecap, 300); if (e.data && e.data.friends) setTimeout(openFriendNews, 300); if (e.data && e.data.go) setTimeout(() => openMorning(e.data.go), 300); });
 
 // Coming back to Daydeck (alex 2026-11-21): it shows just as it was left, with no redraw and no reload. Home only
 // redraws if what it shows has moved on (a new day, or morning turned to afternoon), and never mid-way through

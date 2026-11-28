@@ -1,6 +1,6 @@
 // Settings: a full page that slides in from the right (like the iPhone's own Settings), opened by the round
 // gear on home. Grouped rows: Nudges, Your data, Support, About, then Delete everything at the bottom.
-import { h, dayKey, keyDate, DAY_NAME, reduceMotion, clock12 } from "./util.js";
+import { h, dayKey, keyDate, DAY_NAME, reduceMotion } from "./util.js";
 import * as deck from "./deck.js";
 import * as store from "./store.js";
 import * as notify from "./notify.js";
@@ -146,17 +146,17 @@ function nudges() {
   const n = notify.prefs();
   const row = (key, name) => {
     const sw = h("button.switch", { role: "switch", "aria-checked": String(n[key].on), "aria-label": name });
-    const time = h("input.time-pill", { type: "time", step: "300", value: n[key].t, "aria-label": `${name} time` });
+    // Start your day follows their usual morning once there's a week of them (js/morning.js), until a time is picked here.
+    const usual = key === "am" && !n.am.fixed && notify.amTime() !== n.am.t;
+    const time = h("input.time-pill", { type: "time", step: "300", value: usual ? notify.amTime() : n[key].t, "aria-label": `${name} time` });
     time.disabled = !n[key].on;
     sw.addEventListener("click", async () => {
       const on = !n[key].on;
       n[key].on = on; sw.setAttribute("aria-checked", String(on)); time.disabled = !on; cardShow(); store.save(); notify.sync(); tester.log("nudge_" + key, on ? n[key].t : "off");
       if (on) await askPhone();
     });
-    // Choosing a morning time yourself keeps it (alex 2026-11-28): the morning notification stops learning your usual time.
-    time.addEventListener("change", () => { if (time.value) { n[key].t = time.value; if (key === "am") n.am.fixed = true; store.save(); notify.sync(); tester.log("nudge_" + key, time.value); render(); } });
-    const learned = key === "am" && n.am.on && !n.am.fixed ? notify.usualAM() : null;
-    return h("div.set-row.set-toggle", null, label(name, learned ? `Comes about ${clock12(Number(learned.slice(0, 2)) * 60 + Number(learned.slice(3)))}, after your usual check-in` : null), time, sw);
+    time.addEventListener("change", () => { if (time.value) { n[key].t = time.value; if (key === "am") n.am.fixed = true; store.save(); notify.sync(); tester.log("nudge_" + key, time.value); } });
+    return h("div.set-row.set-toggle", null, label(name, usual ? "Your usual time" : null), time, sw);
   };
   // Card reminders: on/off only. Times follow the day (see cardTimes in notify.js).
   // It only works alongside a morning or evening nudge, so it shows off (and can't be pressed) while both are off.
