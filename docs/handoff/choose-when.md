@@ -1,6 +1,6 @@
 # Handoff: the morning notification, card when-tags, and choosing when
 
-Status as of 2026-11-28: **build 1 (the morning notification) is built** on the `choose-when` branch (see "Build 1" below). **Builds 2 and 3 (card when-tags, choosing when) are built** on `claude/choose-when` (app version d165). Build 9 waits for a few weeks of tester data. The full rules are in `CLAUDE.md` under "Choosing when to do the card".
+Status as of 2026-11-28: **build 1 (the morning notification) is built** on the `choose-when` branch (see "Build 1" below). **Builds 2 and 3 (card when-tags, choosing when) are built** on `claude/choose-when` (app version d168). Build 9 waits for a few weeks of tester data. The full rules are in `CLAUDE.md` under "Choosing when to do the card".
 
 - Plan doc: https://claude.ai/artifact/RkJHJcZ4mZQSZygZzqcmAZ ("Part 1" and "Card when-tags")
 - Mockup canvas: https://claude.ai/artifact/RbbLTLQtdLBHdKFvBBsr66 (Keep it for, On home, The reminder, If the moment passed)
@@ -10,7 +10,7 @@ Work in this order: build 1, then 2, then 3. Build 9 waits for a few weeks of te
 
 ---
 
-## Build 1: a morning notification worth tapping (BUILT, branch choose-when, app version d164)
+## Build 1: a morning notification worth tapping (BUILT, branch choose-when, app version d167)
 
 ### The problem
 Today's morning notification is "Good morning" / "How did you sleep?" (`show()` in `sw.js`). alex: a reason like "Your card's ready" or "3 cards waiting" is not strong enough. **Something else has to reel people in; once they're in, they flip the card because it's there.** So the notification never mentions the cards.
