@@ -16,7 +16,7 @@ import { now } from "./clock.js";
 import * as store from "./store.js";
 import * as deck from "./deck.js";
 import { openSheet } from "./ui.js";
-import { log } from "./tester.js";
+import { log, beforeLeave } from "./tester.js";
 import * as account from "./account.js";
 import * as friends from "./friends.js";
 import * as photos from "./photos.js";
@@ -655,9 +655,36 @@ function moreMenu(m, onChange, edited) {
     panel.append(h("button.btn-quiet", { type: "button", onclick: () => close("cancel") }, "Cancel"));
   }, { label: "More" });
 }
-// The feed itself, with "You're all caught up." at the end.
-export function feedList(list, { onChange, onPerson } = {}) {
-  return h("div.mo-feed", null, list.map((m) => post(m, { onChange, onPerson })), h("p.mo-end", null, "You're all caught up."));
+// How much of the feed people read (alex 2026-11-29, tester page "What does each tester do each day?"): friends'
+// moments that came at least halfway onto the screen, counted once each per visit, and whether "You're all caught up."
+// was reached. One feed_seen per place per visit ({w: tab / bell / grid, n, end}), logged as the app is left. Only
+// numbers, never whose moments.
+const read = {};
+let watcher = null;
+function seen(entries) {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const el = e.target, r = read[el.dataset.w] = read[el.dataset.w] || { ids: new Set(), end: 0 };
+    if (el.dataset.id) r.ids.add(el.dataset.id); else r.end = 1;
+    watcher.unobserve(el);
+  }
+}
+function watch(el, w, id) {
+  if (typeof IntersectionObserver !== "function") return el;
+  watcher = watcher || new IntersectionObserver(seen, { threshold: 0.5 });
+  el.dataset.w = w; if (id) el.dataset.id = id;
+  watcher.observe(el);
+  return el;
+}
+beforeLeave(() => {
+  for (const [w, r] of Object.entries(read)) if (r.ids.size || r.end) log("feed_seen", { w, n: Math.min(r.ids.size, 500), end: r.end });
+  for (const w of Object.keys(read)) delete read[w];
+});
+
+// The feed itself, with "You're all caught up." at the end. where: "tab" (the Friends tab), "bell" or "grid" (a profile's moments).
+export function feedList(list, { onChange, onPerson, where = "grid" } = {}) {
+  return h("div.mo-feed", null, list.map((m) => { const el = post(m, { onChange, onPerson }); return m.mine ? el : watch(el, where, String(m.id)); }),
+    watch(h("p.mo-end", null, "You're all caught up."), where));
 }
 
 // ---------------- A profile's grid, and the feed it opens ----------------

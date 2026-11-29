@@ -215,7 +215,12 @@ export async function opened() {
   send();
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.nudge) log("open", "nudge"); });
+// Parts of the app that keep a tally through a visit (like how many friends' moments were read, js/moments.js)
+// log it here, just before "close", so it counts toward the visit it happened in.
+const leaving = [];
+export const beforeLeave = (fn) => leaving.push(fn);
 export function left() {
+  for (const fn of leaving) { try { fn(); } catch { /* never stop leaving */ } }
   if (openAt != null) log("close", Math.max(0, Math.min(14400, Math.round((now() - openAt) / 1000))));
   openAt = null;
   send(true);
