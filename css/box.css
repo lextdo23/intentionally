@@ -136,3 +136,12 @@
 @media (prefers-reduced-motion: reduce) {
   .bx *, .bx *::before, .bx *::after { animation: none !important; transition-duration: .15s !important; transition-delay: 0s !important; }
 }
+
+/* A friend box (alex 2026-11-29, mockup /mnt/project-files/friend-box/option-b-centred.png): a fifth smaller, since it
+   holds 3 cards, and two eclipse rings side by side for the two of you, centred on the glow. */
+.bx.friend .bx-box { scale: .8; }
+.bx-front .two { position: absolute; left: 50%; top: 107px; width: 150px; height: 96px; margin-left: -75px; }
+.bx-front .two i { position: absolute; top: 0; width: 96px; height: 96px; border-radius: 50%; border: 1.5px solid rgb(243 185 74 / .85);
+  box-shadow: 0 0 24px rgb(255 165 31 / .25), inset 0 0 18px rgb(255 165 31 / .18); }
+.bx-front .two i:first-child { left: 0; }
+.bx-front .two i:last-child { right: 0; }

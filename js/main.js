@@ -16,7 +16,7 @@ import { openTester, askAgain } from "./tester-sheet.js";
 import { goToSleep, notedTonight, moonIcon } from "./sleep.js";
 import * as levels from "./levels.js";
 import * as wrapped from "./wrapped.js";
-import { openBox, waiting as boxesWaiting } from "./boxes.js";
+import { openBox, waiting as boxesWaiting, friendQueue } from "./boxes.js";
 import * as photos from "./photos.js";
 import { openCamera } from "./camera.js";
 import * as later from "./later.js";
@@ -147,7 +147,9 @@ function fitCard() {
 function boxRow() {
   const n = boxesWaiting();
   if (!n) return "";
-  return h("button.box-row", { onclick: () => openBox(() => render()) }, n > 1 ? `${n} new boxes are waiting` : "A new box is waiting", h("span.chev", { "aria-hidden": "true" }, "›"));
+  const f = friendQueue()[0];
+  const words = n > 1 ? `${n} new boxes are waiting` : f ? `A friend box from ${String(f.from).trim().split(/\s+/)[0]} is waiting` : "A new box is waiting";
+  return h("button.box-row", { onclick: () => openBox(() => render()) }, words, h("span.chev", { "aria-hidden": "true" }, "›"));
 }
 
 // After each step, home says so in place for a few seconds: the greeting turns gold with what's next, the card lifts
@@ -344,6 +346,7 @@ function render(moment) {
     const d = store.day(k), p = deck.card(c.id).pillar;
     d.card.done = true; d.pil = [p].concat((d.pil || []).filter((x) => x !== p)); store.save();
     log("card_did", deck.tid(c.id)); notify.sync(); together.done(k, c.id);
+    friends.checkBoxes(true);   // someone who came through a friend's link: their first card brings both of them a friend box
     if (later.isWeek(c.id)) later.tick(k, k);   // a week card: today is its first day ticked (js/later.js)
     askFelt(card, c.id, { mid, hide: main,
       onPick: (list) => {
@@ -591,7 +594,8 @@ else if (!viaLink) booted.then(() => setTimeout(() => notifCard.whenFree(() => r
     if (notify.needsInstall()) { const m = document.querySelector('link[rel="manifest"]'); if (m) m.remove(); }
     else history.replaceState(null, "", location.pathname);
   }
-  friends.useInvite().then((r) => { if (r && pill.friendsOn()) setTimeout(() => pill.go("friends"), 900); }); }
+  friends.useInvite().then((r) => { if (r && pill.friendsOn()) setTimeout(() => pill.go("friends"), 900); })
+    .then(() => friends.checkBoxes()).then((n) => { if (n) render(); }); }
 // A tester invite link (…/?tester) opens the tester sheet once, then tidies the address.
 if (viaLink) { history.replaceState(null, "", location.pathname); booted.then(() => setTimeout(() => { tester.inviteSeen(); openTester(); }, 200)); }
 // Monday's "Weekly recap ready" notification opens the recap itself (if it's still waiting), from a fresh open or
@@ -661,6 +665,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") { awayAt = Date.now(); return; }
   notify.sync();   // notifications may have been switched back on in the phone's Settings (alex 2026-11-27)
   palCheck();
+  friends.checkBoxes().then((n) => { if (n && !busy()) render(); });
   const wasLong = awayAt && Date.now() - awayAt >= AWAY_LONG;
   if (updateWaiting && wasLong && !busy()) return freshOpen();
   if (lookNow() !== look && !["in-flow", "in-ask", "in-wrap", "in-photos", "in-levels", "in-cards", "in-acct", "in-fpage"].some((x) => document.body.classList.contains(x))) render();

@@ -18,6 +18,8 @@ import * as moments from "./moments.js";
 import * as notify from "./notify.js";
 import * as comments from "./comments.js";
 import * as plans from "./plans.js";
+import * as store from "./store.js";
+import * as boxes from "./boxes.js";
 
 const KEY = "daydeck-friends";
 let local = read();
@@ -237,6 +239,23 @@ export async function useInvite() {
   return r.ok ? r : null;
 }
 
+// Friend boxes (alex 2026-11-29, js/boxes.js): someone who came through a link tells the service once they've done a
+// card (a rest day doesn't count), then any phone collects the friend boxes waiting for it. Asked at most every
+// 10 minutes unless a card was just done. Returns how many arrived.
+let boxesAt = 0;
+export async function checkBoxes(now) {
+  if (!account.signedIn() || (!now && Date.now() - boxesAt < 600000)) return 0;
+  boxesAt = Date.now();
+  if (!local.startSent && (local.usedJoin || []).length && Object.values(store.get().days || {}).some((d) => d && d.card && d.card.done)) {
+    const r = await account.call("/a/f/started", {});
+    if (r.ok) { local.startSent = 1; keep(); }
+  }
+  const r = await account.call("/a/f/friendboxes", {});
+  if (!r.ok || !Array.isArray(r.boxes)) return 0;
+  r.boxes.forEach((b) => boxes.addFriendBox(b.from));
+  return r.boxes.length;
+}
+
 // ---------------- Bits ----------------
 export const svg = (w, paths, extra = {}) => h("svg", { width: w, height: w, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", ...extra }, paths.map(([t, a]) => h(t, a)));
 const ICON = {
@@ -441,6 +460,7 @@ export function note(text) {
 
 // ---------------- Invite link ----------------
 // Daydeck.day/?add=…: lasts 14 days and works for a few friends; kept so sharing twice sends the same link.
+export const SHARE_TEXT = "I've been using Daydeck for calmer days. Join with my link and you'll get 3 free card designs after your first card.";
 export async function invite(btn) {
   return busy(btn, async () => {
     const u = (account.user() || {}).username;
@@ -453,7 +473,8 @@ export async function invite(btn) {
     const url = location.origin + "/?add=" + inv.t;
     log("friend", "invite");
     if (navigator.share) {
-      try { await navigator.share({ title: "Daydeck", text: "Add me as a friend on Daydeck", url }); } catch { /* they changed their mind */ }
+      // The person getting it hasn't seen a box yet, so it says card designs (alex 2026-11-29).
+      try { await navigator.share({ title: "Daydeck", text: SHARE_TEXT, url }); } catch { /* they changed their mind */ }
       return;
     }
     try { await navigator.clipboard.writeText(url); note("Link copied. Send it to a friend."); } catch { note(url); }
@@ -527,7 +548,7 @@ export function openAdd() {
     const waiting = data.asked.length ? h("section.fr-sec", null, h("h2.fr-sec-head", null, "Waiting for them"),
       data.asked.map((p) => row(p, sentBtn(p)))) : null;
     const inviteRow = h("button.fr-plain-row", { type: "button", onclick: (e) => invite(e.currentTarget) },
-      h("span.fr-ico", null, ICON.link()), h("span.fr-who", null, h("span.fr-name", null, "Invite friends to Daydeck"), h("span.fr-handle", null, "Send your link in any app")), h("span.set-chev", { "aria-hidden": "true" }, "›"));
+      h("span.fr-ico", null, ICON.link()), h("span.fr-who", null, h("span.fr-name", null, "Invite friends to Daydeck"), h("span.fr-handle", null, "You both get a friend box when they do their first card")), h("span.set-chev", { "aria-hidden": "true" }, "›"));
     return h("div.fr-stack", null,
       h("label.fr-search-wrap", null, h("span.fr-search-ico", { "aria-hidden": "true" }, MAG()), input), result, reqs,
       suggestions("add", () => pg && pg.refresh()), waiting, inviteRow,

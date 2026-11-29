@@ -33,7 +33,15 @@ export function mem() {
   b.sets = b.sets || {}; b.added = b.added || []; b.boost = b.boost || {};
   return b;
 }
-export const waiting = () => levels.packsWaiting();
+// Friend boxes (alex 2026-11-29, thread "Grow Daydeck through friend referrals"): someone new joins through a friend's
+// link and does their first card, and both of them get one (js/friends.js checkBoxes). Smaller than a level box, with
+// two eclipse rings for the two of you; inside, 3 look cards: two from any look (rarer looks come less often), and
+// last, one of the look you're collecting. No deck cards or extras, so levels keep their pace. Waiting ones are kept
+// here in order, with who they're from, and open before a level box.
+export const friendQueue = () => mem().friend || [];
+export function addFriendBox(from) { const b = mem(); (b.friend = b.friend || []).push({ from: String(from || "a friend").slice(0, 40) }); store.save(); log("fbox_got"); }
+export const waiting = () => levels.packsWaiting() + friendQueue().length;
+const firstName = (n) => String(n).trim().split(/\s+/)[0];
 export const extras = () => mem().extras;
 export function useExtra(kind) {
   const x = mem().extras;
@@ -69,6 +77,23 @@ function rollExtra(already) {
 function nextPiece() {
   const L = looks.wantLook();
   return L ? { look: L.id, i: looks.nextBack(L) } : null;
+}
+
+// A card from any look, rarer looks less often (alex 2026-11-29). Looks already open are left out while any aren't.
+const RANK_ODDS = { open: 45, special: 30, rare: 18, master: 7 };
+function randomPiece() {
+  const shut = looks.LOOKS.filter((L) => !looks.isOpen(L)), pool = shut.length ? shut : looks.LOOKS;
+  const L = pickW(pool, pool.map((x) => RANK_ODDS[x.rank] || 1));
+  return { look: L.id, i: looks.nextBack(L) };
+}
+function planFriend() {
+  return [{ kind: "set", ...randomPiece() }, { kind: "set", ...randomPiece() }, { kind: "set", ...(nextPiece() || randomPiece()) }];
+}
+function keepFriend(out) {
+  const b = mem();
+  out.forEach((c) => (b.sets[c.look] = b.sets[c.look] || []).push(c.i));
+  (b.friend = b.friend || []).shift(); store.save();
+  log("fbox_open", { s: out.map((c) => c.look) });
 }
 
 // What's in the next box. Decided when the box is shown, kept once it's opened (so closing the app halfway loses nothing).
@@ -138,6 +163,8 @@ function words(c) {
 
 export function openBox(onDone) {
   if (waiting() < 1) return;
+  const friend = friendQueue()[0];
+  if (friend) return looks.needsPick() ? looks.pickLook("first", () => openBoxNow(onDone, friend)) : openBoxNow(onDone, friend);
   // The first box (or any box while no look is picked) asks which look to collect, before it opens.
   if (looks.needsPick() && !mem().askedFor?.[(store.get().levels || {}).opened || 0]) {
     const b = mem(); b.askedFor = { [(store.get().levels || {}).opened || 0]: 1 }; store.save();
@@ -145,22 +172,23 @@ export function openBox(onDone) {
   }
   openBoxNow(onDone);
 }
-function openBoxNow(onDone) {
+function openBoxNow(onDone, friend) {
   const reduce = reduceMotion();
   const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? Math.min(ms, 150) : ms));
   const set = (n, k, v) => n.style.setProperty(k, v);
   const lvl = ((store.get().levels || {}).opened || 0) + 2;
-  const items = planBox(), cards = [];
+  const items = friend ? planFriend() : planBox(), cards = [];
   let step = -1, busy = false, kept = false;
 
-  const root = h("div.bx", { role: "dialog", "aria-modal": "true", "aria-label": "A new box" });
+  const root = h("div.bx" + (friend ? ".friend" : ""), { role: "dialog", "aria-modal": "true", "aria-label": friend ? `A friend box from ${firstName(friend.from)}` : "A new box" });
   const stage = h("div.bx-stage"), halo2 = h("div.bx-halo2"), beam = h("div.bx-beam");
   const body = h("div.bx-p3.bx-body"), lid = h("div.bx-p3.bx-lid");
   const box = h("div.bx-p3.bx-box", { role: "button", tabindex: "0", "aria-label": "Open the box" }, body, lid);
   const tilt = h("div.bx-tilt", null, beam, box);
   const anchor = h("div.bx-anchor", null, h("div.bx-bob", null, h("div.bx-sway", null, tilt)));
   stage.append(h("div.bx-halo"), halo2, h("div.bx-scene", null, anchor));
-  const top = h("div.bx-top", null, h("span.lv", null, `Level ${lvl}`), h("span.t", null, "A new box"));
+  const top = friend ? h("div.bx-top", null, h("span.lv", null, `From ${firstName(friend.from)}`), h("span.t", null, "For starting together"))
+    : h("div.bx-top", null, h("span.lv", null, `Level ${lvl}`), h("span.t", null, "A new box"));
   const capN = h("span.n"), capS = h("span.s"), dots = h("div.bx-dots", { hidden: true }), cap = h("div.bx-cap", { "aria-live": "polite" }, capN, capS, dots);
   const hint = h("p.bx-hint", { "aria-live": "polite" }, "Tap the box to open it");
   const later = h("button.btn-quiet", { onclick: () => { if (busy || step > -1) return; log("box_later"); leave(); } }, "Keep it for later");
@@ -168,7 +196,8 @@ function openBoxNow(onDone) {
   root.append(stage, top, cap, hint, h("div.bx-btns", null, done, later));
 
   cuboid(body, 260, 338, 200, { front: "bx-front", back: "bx-dark", left: "bx-shL", right: "bx-shR", bottom: "bx-dark" },
-    { front: [h("div.frame"), h("div.word", null, "DAYDECK"), h("div.nm", null, "A NEW BOX"), h("div.sub", null, `${items.length} CARDS INSIDE`)] });
+    { front: friend ? [h("div.word", null, `FROM ${firstName(friend.from).toUpperCase()}`), h("div.two", { "aria-hidden": "true" }, h("i"), h("i")), h("div.nm", null, "A FRIEND BOX"), h("div.sub", null, `${items.length} CARDS INSIDE`)]
+      : [h("div.frame"), h("div.word", null, "DAYDECK"), h("div.nm", null, "A NEW BOX"), h("div.sub", null, `${items.length} CARDS INSIDE`)] });
   body.append(face("translateX(4px) translateY(-92px) rotateX(90deg) translateZ(-4px)", { width: "252px", height: "192px" }, "bx-glowfloor"));
   [["252px", "translateX(4px) translateY(4px) translateZ(-96px)"], ["192px", "translateX(30px) translateY(4px) rotateY(90deg) translateZ(-126px)"],
     ["192px", "translateX(30px) translateY(4px) rotateY(-90deg) translateZ(-126px)"]].forEach(([w, tr]) => body.append(face(tr, { width: w, height: "330px" }, "bx-inner")));
@@ -205,9 +234,11 @@ function openBoxNow(onDone) {
 
   async function open() {
     if (busy || step > -1) return; busy = true;
-    const setItem = items.find((c) => c.kind === "set"), L0 = setItem && looks.byId(setItem.look), wasOpen = L0 && looks.isOpen(L0);
-    keepBox(items); kept = true; makeCards();
-    if (L0 && !wasOpen && looks.isOpen(L0)) opening = L0;
+    // A look this box finishes opens after Done (a friend box can bring cards of more than one look).
+    const shut = [...new Set(items.filter((c) => c.kind === "set").map((c) => c.look))].map(looks.byId).filter((L) => L && !looks.isOpen(L));
+    if (friend) keepFriend(items); else keepBox(items);
+    kept = true; makeCards();
+    opening = shut.find((L) => looks.isOpen(L)) || null;
     hint.style.opacity = 0; later.hidden = true; top.style.opacity = 0;
     lid.classList.add("open"); beam.classList.add("on");          // the lid swings open on its back hinge, light spills out
     await wait(1700);
@@ -271,6 +302,6 @@ function openBoxNow(onDone) {
   box.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
   document.body.classList.add("in-flow");
   document.body.append(root);
-  log("box_seen", lvl);
+  log(friend ? "fbox_seen" : "box_seen", friend ? 1 : lvl);
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add("on")));
 }
