@@ -5,6 +5,7 @@
 // RULE FOR NEW FEATURES: report what people do with log("name", value). Values are numbers or words from
 // the app's own lists, never anything the person typed. If a feature needs a new KIND of data that the
 // consent screen below doesn't cover, add it to SHARED and bump CONSENT so testers are asked again.
+import * as sandbox from "./sandbox.js";
 import * as store from "./store.js";
 import { isOpen } from "./levels.js";
 import { now } from "./clock.js";
@@ -28,7 +29,7 @@ const t = () => store.get().tester;
 // alex's own test accounts never send tester data, even if tester mode is on (alex 2026-11-22). Read straight from
 // the account's own storage (js/account.js), since account.js already uses this file.
 const testAccount = () => { try { const a = JSON.parse(localStorage.getItem("daydeck-account")); return !!(a && a.user && a.user.test); } catch { return false; } };
-export const on = () => !!(t() && t().on && t().consent >= CONSENT) && !testAccount();
+export const on = () => !!(t() && t().on && t().consent >= CONSENT) && !testAccount() && !sandbox.on();   // never from a dev rehearsal (js/sandbox.js)
 export const code = () => t() && t().code;
 // A tester who agreed to an older consent screen: asked again before anything more is sent (js/tester-sheet.js askAgain).
 export const needsAsk = () => !!(t() && t().on && t().code && (t().consent || 0) < CONSENT);

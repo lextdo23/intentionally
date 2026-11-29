@@ -9,6 +9,7 @@
 // - Thumbs up: once you've done a library card, "Thumbs up for <name>" is one more answer under "How did doing it
 //   feel?". One per phone per card, never on your own card.
 // The phone talks to the service with a random key it made (store.lib.key), never anything about the person.
+import * as sandbox from "./sandbox.js";
 import { h, reduceMotion } from "./util.js";
 import * as store from "./store.js";
 import * as deck from "./deck.js";
@@ -26,7 +27,7 @@ export function lib() {
   if (!s.lib.key) { s.lib.key = rand(); store.save(); }
   return s.lib;
 }
-const post = (path, body) => fetch(SERVICE + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).then((r) => r.json());
+const post = (path, body) => sandbox.on() ? Promise.resolve({ error: "offline" }) : fetch(SERVICE + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).then((r) => r.json());
 const sidOf = (id) => String(id).replace(/^l/, "");
 const listCard = (sid) => lib().list.find((c) => c.id === sid);
 const mineSids = () => Object.values(lib().shared).filter(Boolean);

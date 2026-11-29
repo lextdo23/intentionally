@@ -18,7 +18,11 @@ export function get() { return state || load(); }
 const listeners = [];
 // Backup (js/sync.js) listens, so changes go up a few seconds after they're made.
 export function onSave(fn) { listeners.push(fn); }
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ } listeners.forEach((fn) => { try { fn(); } catch { /* never break saving */ } }); }
+// Dev tools swap this phone's whole data just before reloading (js/dev.js, new-user rehearsal): nothing may write the old
+// copy back on the way out.
+let frozen = false;
+export function freeze() { frozen = true; }
+export function save() { if (frozen) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ } listeners.forEach((fn) => { try { fn(); } catch { /* never break saving */ } }); }
 // keepTester: "Start again" in test mode keeps someone testing (alex 2026-11-25: phones were quietly dropping out
 // of testing when reset). Delete everything and Restore don't use it: they deal with tester mode themselves.
 export function reset({ keepTester = false } = {}) { const t = state && state.tester; state = fresh(); if (keepTester && t) state.tester = t; save(); return state; }

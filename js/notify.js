@@ -1,6 +1,7 @@
 // Morning and evening notifications. The phone works out *when* each should arrive and tells the small
 // notification service (push/, shared with the old app) only those times. The service sends an empty ping and
 // the service worker here picks the words, so nothing the person noted ever leaves the phone.
+import * as sandbox from "./sandbox.js";
 import * as store from "./store.js";
 import { dayKey, keyDate, addDays } from "./util.js";
 import { card as cardOf, dayOfUse } from "./deck.js";
@@ -154,7 +155,7 @@ async function keepCardPlan(s) {
 let sent = "";
 let resub = null;   // one sign-up at a time, however many times sync runs while it happens
 export async function sync() {
-  if (!supported() || Notification.permission !== "granted") return;
+  if (!supported() || Notification.permission !== "granted" || sandbox.on()) return;   // a dev rehearsal never changes this phone's real nudges
   const n = prefs(), times = [];
   if (n.am.on) times.push(nextAt(amTime(), (d) => !!d.sleep));
   if (n.pm.on) times.push(nextAt(n.pm.t, (d) => d.mood != null));
