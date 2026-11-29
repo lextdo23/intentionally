@@ -86,7 +86,7 @@ const SHAPE = {
   moment_edit: (v) => isObj(v) && ["photo", "card", "own", "rest"].includes(v.kind) && isInt(v.cap, 0, 1) && isInt(v.rep, 0, 1) && (v.crop === undefined || isInt(v.crop, 0, 1)) && (v.pos === undefined || ["t", "b", "o"].includes(v.pos)),
   friend_pings: (v) => ["on_bell", "on_settings", "off", "later", "on_setup", "off_setup", "on_card"].includes(v), notif_card: (v) => ["ask", "denied", "rest"].includes(v), notif_card_on: (v) => typeof v === "string" && /^(allowed|not|later|okay|none|(am|pm|card|fr)(,(am|pm|card|fr))*)$/.test(v),
   setup: (v) => isObj(v) && isInt(v.hs, 0, 1) && ["new", "returning"].includes(v.path) && ["new", "back_in", "without", "none"].includes(v.acct) && isInt(v.secs, 0, 86400) && (v.n == null || (isObj(v.n) && ["a", "p", "c", "s", "y"].every((k) => isInt(v.n[k], -1, 1)))),
-  setup_done: (v) => v === "deck" || v === "back", signup_shown_name: (v) => v === 0 || v === 1, nudge_allow: (v) => ["yes", "no", "blocked"].includes(v), badge: (v) => isInt(v, 1, 10), friend_ping_open: (v) => v == null,
+  setup_done: (v) => v === "deck" || v === "back", deck_skip: (v) => v == null, pick_remove: (v) => typeof v === "string" && v.length < 30, signup_shown_name: (v) => v === 0 || v === 1, nudge_allow: (v) => ["yes", "no", "blocked"].includes(v), badge: (v) => isInt(v, 1, 10), friend_ping_open: (v) => v == null,
   friend_set: (v) => isObj(v) && Object.keys(v).every((k) => ["requests", "count", "mood"].includes(k)) && Object.values(v).every((x) => x === 0 || x === 1),
   profile: (v) => isObj(v) && isInt(v.name, 0, 1) && isInt(v.season, 0, 1),
   card_draw: arrOrNone, card_redraw: arrOrNone, helps_seen: arrOrNone, pick_pillars: arrOrNone,
@@ -490,7 +490,7 @@ function drawAll(D) {
   const pStart = by("pick_start").filter((e) => e.val === "setup"), pDone = by("pick_done").filter((e) => e.val && e.val.first);
   const pQuit = {}; by("pick_quit").forEach((e) => { const k = String(e.val).startsWith("mindset_") ? "On a pillar's question" : "Choosing pillars"; pQuit[k] = (pQuit[k] || 0) + 1; });
   const pSecs = median(pDone.map((e) => e.val.secs).filter(Number.isFinite));
-  html += sec("How does setup go?", "Getting started: choosing 3 to 5 pillars, then one short question for each. How many finish, where people stop, and how long it takes.",
+  html += sec("How does setup go?", "Getting started: choosing 3 to 5 pillars, and where they are with each on a card (one screen since 29 Nov 2026). How many finish, where people stop, and how long it takes.",
     pStart.length ? bars([["Started", 100], ["Chose their pillars", pct(new Set(by("pick_pillars").map((e) => e.code)).size, new Set(pStart.map((e) => e.code)).size)], ["Finished", pct(new Set(pDone.map((e) => e.code)).size, new Set(pStart.map((e) => e.code)).size)]], 100, "%") +
       `<p class="note">A usual setup took ${pSecs == null ? "–" : pSecs + " seconds"}. Stopped part way: ${Object.entries(pQuit).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "nobody"}. Changed pillars later in Settings: ${by("pick_done").filter((e) => e.val && !e.val.first).length} times.</p>`
     : `<p class="sub">Nobody has started yet.</p>`,
@@ -505,7 +505,7 @@ function drawAll(D) {
         (nn.length ? `<p class="note">Notifications screen:</p>` + bars([["Pressed Turn on", nn.filter((v) => v.n.y >= 0).length], ["The phone allowed them", nn.filter((v) => v.n.y === 1).length], ["Kept Start your day on", nn.filter((v) => v.n.a === 1).length], ["Kept End your day on", nn.filter((v) => v.n.p === 1).length], ["Kept Today's card on", nn.filter((v) => v.n.c === 1).length], ["Kept Social on (with an account)", nn.filter((v) => v.n.s === 1).length]], nn.length) : "") +
         // Day one by the time setup finished (js/firstday.js, alex 2026-11-28): sleep check-in only before 10am, no card after 8pm.
         (by("first_window").length ? `<p class="note">When their first day began:</p>` + bars([["Before 10am (the full morning)", by("first_window").filter((e) => e.val === "am").length], ["10am to 8pm (straight to the card)", by("first_window").filter((e) => e.val === "day").length], ["After 8pm (first card the next morning)", by("first_window").filter((e) => e.val === "late").length]], by("first_window").length) : "") +
-        `<p class="note">A usual setup took ${secs == null ? "–" : secs + " seconds"}. Added a name friends see: ${by("signup_shown_name").filter((e) => e.val === 1).length} of ${by("signup_shown_name").length}.</p>`
+        `<p class="note">A usual setup took ${secs == null ? "–" : secs + " seconds"}. Added a name friends see: ${by("signup_shown_name").filter((e) => e.val === 1).length} of ${by("signup_shown_name").length}. Tapped to skip the deck dealing: ${by("deck_skip").length} of ${by("setup_done").filter((e) => e.val === "deck").length}.</p>`
       : `<p class="sub">Nobody has been through the new setup yet.</p>`,
       "lots pressing Not now on notifications means the screen doesn't show why they help; over three minutes means setup feels long."); }
 
