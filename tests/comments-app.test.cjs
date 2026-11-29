@@ -178,6 +178,22 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   await sp.locator(".mo-see").click(); await p.waitForTimeout(60);
   check(await sp.locator(".mo-see").getAttribute("aria-pressed") === "false" && await sp.locator(".mo-see.see-off").count() === 1, "pressing again takes it back, with the shrink");
   await p.waitForTimeout(900);
+  // Double-tap a friend's photo (alex 2026-11-29): says I see you, with the big sun on the photo; never takes it back.
+  { const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xda, 0, 2, ...new Array(120).fill(7), 0xff, 0xd9]).toString("base64");
+    const shp = (await sam.post("/a/f/share", { day: day(0), item: "photo", kind: "photo", photo: jpeg, cap: "Sunset swim" })).moment;
+    await p.reload(); await p.waitForTimeout(1500); await quiet(); await tab("friends"); await p.waitForTimeout(1000);
+    const pp = p.locator("#friends .mo-post", { hasText: "Sunset swim" });
+    await pp.locator(".mo-photo").scrollIntoViewIfNeeded();
+    await pp.locator(".mo-photo").click(); await p.waitForTimeout(400);
+    check(await pp.locator(".mo-see").getAttribute("aria-pressed") === "false", "one tap on a photo says nothing");
+    await pp.locator(".mo-photo").dblclick(); await p.waitForTimeout(80);
+    check(await pp.locator(".mo-see").getAttribute("aria-pressed") === "true" && await pp.locator(".mo-photo .mo-big-sun").count() === 1 && await pp.locator(".mo-see.see-on").count() === 1, "double-tapping a friend's photo says I see you, with the big sun on the photo and the small sun's eclipse");
+    await p.waitForTimeout(500); await shot("c6-double"); await p.waitForTimeout(1400);
+    check(await pp.locator(".mo-big-sun").count() === 0, "the big sun goes once it's played");
+    check((await sam.get("/a/f/feed")).moments.find((x) => x.id === shp.id).seers.some((x) => x.username === "mia.k"), "and it reaches the service");
+    await pp.locator(".mo-photo").dblclick(); await p.waitForTimeout(1200);
+    check(await pp.locator(".mo-see").getAttribute("aria-pressed") === "true" && (await sam.get("/a/f/feed")).moments.find((x) => x.id === shp.id).seers.some((x) => x.username === "mia.k"), "double-tapping again never takes it back");
+  }
   // Mia's own moment: the sun shows who said it.
   await josh.post("/a/f/see", { id: mm.id }); await sam.post("/a/f/see", { id: mm.id });
   await p.reload(); await p.waitForTimeout(1500); await quiet(); await tab("friends"); await p.waitForTimeout(1000);
