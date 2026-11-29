@@ -251,7 +251,7 @@ function drawAll(D) {
   const [wa, aa] = within("am"), [wp, ap] = within("pm");
   // One row per tester (alex 2026-11-26): every notification on or off, and whether the phone lets them arrive.
   // Older phones that haven't sent the new switches yet show a dash.
-  { const val = (v, y = "On") => v == null || v === "" ? `<td class="n">–</td>` : v === "off" ? `<td class="n">Off</td>` : v === "-" ? `<td class="n">Old app</td>` : `<td>${esc(v === "on" ? y : /^\d/.test(v) ? hm(v) : v)}</td>`;
+  { const val = (v, y = "On") => v == null || v === "" ? `<td class="n">–</td>` : v === "off" ? `<td class="n">Off</td>` : v === "-" ? `<td class="n">Not updated yet</td>` : `<td>${esc(v === "on" ? y : /^\d/.test(v) ? hm(v) : v)}</td>`;
     const ago = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
     const rows = testers.map((t, i) => [t, nud[i]]).sort((a, b) => b[0].seen - a[0].seen);
     const allow = (n) => n.allow === "yes", anyNudge = (n) => [n.am, n.pm].some((x) => x && x !== "off"), off = (n) => !anyNudge(n) && n.fr !== "on";
