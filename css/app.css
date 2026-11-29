@@ -1495,7 +1495,7 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .home-card .st-dots.big i { width: 6px; height: 6px; border-width: 1px; }
 .home-card .card-foot.mid-foot { justify-content: center; }
 .home-card .did.quiet { background: none; color: var(--dim); }
-.when-date, .plan-note-in { width: 100%; min-height: 48px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(239, 237, 233, .18);
+.when-date { width: 100%; min-height: 48px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(239, 237, 233, .18);
   background: rgba(239, 237, 233, .06); color: var(--ink); font: inherit; font-size: 17px; color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) { .stack-top { transition: none; } }
 .stack { position: relative; }
@@ -1538,15 +1538,21 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .plan-with b { color: var(--ink); font-weight: 600; }
 .plan-with .pic { flex: none; }
 .plan-under { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.plan-note-in:focus { outline: none; border-color: rgba(239, 237, 233, .45); }
+/* The note under the friends (alex 2026-11-30): lighter than the date box above it, a flat soft fill with no edge,
+   tied to the faces it's for; a soft thin edge only while typing (like the comment box). */
+.plan-note-in { width: 100%; min-height: 44px; margin-top: 8px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid transparent;
+  background: rgba(239, 237, 233, .06); color: var(--ink); font: inherit; font-size: 15px; }
+.plan-note-in::placeholder { color: var(--dim); }
+.plan-note-in:focus { outline: none; border-color: rgba(239, 237, 233, .22); }
+.plan-invite ~ .btn-main, .plan-note-in + .btn-main { margin-top: 8px; }
 .plan-note { max-width: calc(100% - 2 * var(--edge, 20px)); min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--ink); font-family: inherit; font-size: 15px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-note-full { margin: 0; font-size: 17px; color: var(--ink); }
 .plan-note-in[hidden] { display: none; }
 .plan-no { margin-top: 4px; color: var(--dim); font-size: 17px; }
 /* "When is it?": the row of friends to invite. Room around each face so the ring and tick never get cut or touch the name. */
-.plan-invite h3 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
-.plan-invite .sub { margin: 0; }
+.plan-invite h3 { margin: 8px 0 0; line-height: 1.2; font-size: 17px; font-weight: 600; }
+.plan-invite .sub { margin: 0; text-wrap: pretty; }
 .plan-ppl { display: flex; gap: 12px; overflow-x: auto; margin: 0 calc(-1 * var(--edge, 20px)); padding: 6px var(--edge, 20px) 4px; scrollbar-width: none; }
 .plan-ppl::-webkit-scrollbar { display: none; }
 .plan-face { background: none; border: 0; padding: 0; color: var(--ink2); font: inherit; font-size: 12px; min-height: 44px; }

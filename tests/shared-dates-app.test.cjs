@@ -60,6 +60,7 @@ const SHOTS = process.env.SHOTS === "1";
   check(geo.gap >= 3 && geo.top >= 0, `the picked friend's ring and tick never touch the name or get cut off (${JSON.stringify(geo)})`);
   check(!(await p.$eval(".plan-note-in", (i) => i.hidden)) && (await p.$eval(".plan-note-in", (i) => i.maxLength)) === 60, "then an optional note box shows, up to 60");
   await p.fill(".plan-note-in", "Pottery at 6, Newtown");
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
   await shot("1-when");
   await p.click(".sheet-host .btn-main"); await p.waitForTimeout(1500);
   const plan = sent.find((x) => x[0] === "plan");
