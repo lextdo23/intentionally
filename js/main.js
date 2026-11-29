@@ -363,7 +363,7 @@ function render(moment) {
       // As the card lands (alex 2026-11-26): "Add a photo" and "Not done yet" fade in under it, in the space kept for
       // them, so the redraw that follows changes nothing you can see.
       onLand: () => { if (slotEl) slotEl.replaceChildren(...doneSlot()); },
-      onEnd: () => { turnPh = true; slotStill = true; render(); if (later.isDate(c.id)) stack.whenSheet(k, () => render(), "home"); } });   // the level row is already back (it came back as the card landed); a set-a-date card then asks "When is it?"
+      onEnd: () => { turnPh = true; slotStill = true; render(); if (later.isDate(c.id) && !c.when) stack.whenSheet(k, () => render(), "home"); } });   // the level row is already back (it came back as the card landed); a set-a-date card then asks "When is it?"
   };
   const undo = () => {
     const d = store.day(k), p = deck.card(c.id).pillar;
@@ -419,7 +419,7 @@ function render(moment) {
   const palLine = c ? (together.homeLine(k, c.id) || (!ended ? together.quietRow(k) : null)) : null;
   palShown = palLook(k);
   // A card that says "invite" (alex 2026-11-29): "Send the invite ›" under it while it's still to do (js/together.js).
-  const inviteEl = c && !did && !ended ? together.inviteRow(c.id) : null;
+  const inviteEl = c && !did && !ended ? together.inviteRow(c.id, k, () => render()) : null;
   // What the slot holds once the card is done; used as it lands, then again by the redraw.
   function doneSlot() {
     const pOK = photos.offerOK(k);
