@@ -946,9 +946,11 @@ export const friendMethods = {
     const lines = [a, ...(news.plans || []), y, c, s, m].filter(Boolean);
     return { kind: "friends", title: lines[0] || "", body: lines.slice(1).join("\n"), n: news.moments + news.asks.length + news.comments + news.replies };
   },
-  // When this phone may next be pinged: an hour after the last one, and never in its night (10pm to 8am).
-  pDue(row, t = Date.now()) {
-    t = Math.max(t, (row.last || 0) + PINGS.gap);
+  // When this phone may next be pinged: never in its night (10pm to 8am), and for moments and "I see you"s an hour
+  // after the last one. Requests, comments, replies and shared dates skip the hour (alex 2026-11-30: "always come,
+  // doesn't need to be built up").
+  pDue(row, t = Date.now(), gap = true) {
+    if (gap) t = Math.max(t, (row.last || 0) + PINGS.gap);
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: row.tz || "Australia/Sydney", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" })
       .formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
     const h = parts.hour % 24, past = (parts.minute * 60 + parts.second) * 1000;
@@ -965,9 +967,9 @@ export const friendMethods = {
     const next = PINGS.bundles.map((h) => h * HOUR).find((x) => x >= into);
     return next != null ? at + next - into : at + 24 * HOUR - into + PINGS.bundles[0] * HOUR;
   },
-  // When to tell this phone, with one more thing waiting: straight away (direct) or at the next bundle, but never
-  // later than a time already set.
-  pWhen(r, direct) { const t = direct ? this.pDue(r) : this.pSlot(r); return r.due ? Math.min(r.due, t) : t; },
+  // When to tell this phone, with one more thing waiting: straight away (direct: requests, comments, replies and
+  // shared dates, outside its night) or at the next bundle, but never later than a time already set.
+  pWhen(r, direct) { const t = direct ? this.pDue(r, Date.now(), false) : this.pSlot(r); return r.due ? Math.min(r.due, t) : t; },
   // A new moment (not an edit): every friend who turned notifications on (and hasn't hidden this person) gets told
   // about it, in time. Each phone keeps the list of moments waiting to be told (at most 50).
   async pQueue(ownerId, momentId) {
@@ -979,7 +981,7 @@ export const friendMethods = {
     await this.pWake();
   },
   // A new friend request (alex 2026-11-26: one Friends switch covers everything social). Kept in the same waiting
-  // list as moments, marked "r:" with who asked, and told by the same rules: one an hour, never at night.
+  // list as moments, marked "r:" with who asked, and told straight away (never at night).
   async pAsk(fromId, toId) {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;

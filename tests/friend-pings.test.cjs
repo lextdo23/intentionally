@@ -154,12 +154,22 @@ function phone(n) {
   clock += 2 * HOUR; await zed.post("/a/f/ask", { username: "josh_r" }); await josh.post("/a/f/answer", { username: "zed", yes: false }); await tick();
   check(pings.length === 8, "a request already answered never pings");
   for (const u of ["lee", "kai"]) await josh.post("/a/f/answer", { username: u, yes: false });
+  // Requests (and comments, replies, invites) skip the hour (alex 2026-11-30): two in a few minutes are two pings.
+  clock += 2 * HOUR;
+  const ivy = await person("ivy"), max = await person("max");
+  const b4 = pings.length;
+  await ivy.post("/a/f/ask", { username: "josh_r" }); await tick();
+  clock += 5 * 60000; await max.post("/a/f/ask", { username: "josh_r" }); await tick();
+  check(pings.length === b4 + 2 && jp.open(pings[b4 + 1].body).title === "@max wants to be friends", "a second request a few minutes later pings straight away");
+  clock += 5 * 60000; await share(mia); await tick();
+  check(pings.length === b4 + 2, "a moment still waits out the hour");
+  for (const u of ["ivy", "max"]) await josh.post("/a/f/answer", { username: u, yes: false });
 
   // ---- Off, phone gone, sign out, delete ----
   clock += 2 * HOUR;
   await josh.post("/a/f/pings", { on: false });
   await share(mia); await tick();
-  check(pings.length === 8 && !book.one("SELECT 1 AS x FROM fpings"), "switching it off stops pings and forgets the phone");
+  check(pings.length === b4 + 2 && !book.one("SELECT 1 AS x FROM fpings"), "switching it off stops pings and forgets the phone");
   await josh.post("/a/f/pings", { on: true, sub: jp.sub, tz: "Australia/Sydney" });
   clock += 60000; gone = true; await share(mia); await tick(); gone = false;
   check(!book.one("SELECT 1 AS x FROM fpings"), "a phone that has gone away is forgotten");
