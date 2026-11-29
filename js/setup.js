@@ -22,6 +22,7 @@ import { step as makeStep } from "./checkin.js";
 import { roundBtn } from "./ui.js";
 import { now } from "./clock.js";
 import * as firstday from "./firstday.js";
+import * as guide from "./guide.js";
 
 export const due = () => { const s = store.get(); return account.shouldAsk() && !s.started && !(s.seen || {}).setup; };
 
@@ -199,7 +200,7 @@ function finish() {
   // Only reaches the service if they said yes to testing a moment ago: how setup went, as numbers and the app's own words.
   tester.log("setup", { hs: memo.hs, path: memo.path, acct: memo.acct || "none", n: memo.n, secs: Math.round((Date.now() - t0()) / 1000) });
   // A new deck: day one follows the time they finished (js/firstday.js). Tester log first_window (am / day / late).
-  if (memo.picked) { tester.log("first_window", firstday.mark()); return account.slide(deckReady); }
+  if (memo.picked) { tester.log("first_window", firstday.mark()); guide.begin(); return account.slide(deckReady); }   // guide: day one shown by doing
   done();
 }
 function done() { tester.log("setup_done", memo.picked ? "deck" : "back"); memo = null; account.closeLayer("done"); }

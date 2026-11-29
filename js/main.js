@@ -38,6 +38,7 @@ import * as crumbs from "./crumbs.js";
 import * as notifCard from "./notif-card.js";
 import { wordmark } from "./wordmark.js";
 import * as setup from "./setup.js";
+import * as guide from "./guide.js";
 import * as firstday from "./firstday.js";
 
 // Card with a friend (js/together.js): what home last showed for it, so a fresh look at the service redraws only on a change.
@@ -165,7 +166,7 @@ const MOMENT = {
 // Once, quietly: take every extra part out of photos saved before they were cleaned (alex 2026-11-20).
 setTimeout(() => photos.tidy(), 4000);
 
-let momentT = 0, turnPh = false, slotStill = false;   // slotStill: what's under the card already faded in as it landed   // turnPh: the card was just done, so a photo on its back turns into view
+let momentT = 0, turnPh = false, slotStill = false, justDone = false;   // slotStill: what's under the card already faded in as it landed   // turnPh: the card was just done, so a photo on its back turns into view
 // The one-time note about where photos live waits until home is quiet (not mid-rating, no other sheet open).
 function noteWhenFree(tries = 0) {
   setTimeout(() => {
@@ -363,7 +364,7 @@ function render(moment) {
       // As the card lands (alex 2026-11-26): "Add a photo" and "Not done yet" fade in under it, in the space kept for
       // them, so the redraw that follows changes nothing you can see.
       onLand: () => { if (slotEl) slotEl.replaceChildren(...doneSlot()); },
-      onEnd: () => { turnPh = true; slotStill = true; render(); if (later.isDate(c.id)) stack.whenSheet(k, () => render(), "home"); } });   // the level row is already back (it came back as the card landed); a set-a-date card then asks "When is it?"
+      onEnd: () => { turnPh = true; slotStill = true; justDone = true; render(); if (later.isDate(c.id)) stack.whenSheet(k, () => render(), "home"); } });   // the level row is already back (it came back as the card landed); a set-a-date card then asks "When is it?"
   };
   const undo = () => {
     const d = store.day(k), p = deck.card(c.id).pillar;
@@ -494,6 +495,18 @@ function render(moment) {
   fitCard();   // after the moment's words are in, before anything is drawn
   if (lvNew) levelUpMoment(lvNew);
   tips.soon(mo ? 4200 : 1500);   // a new thing a level opened gets its tip once home is quiet (alex 2026-11-18)
+  // Day one, shown by doing (js/guide.js): after a pause, the next thing to tap breathes and the rest dims.
+  const landed = justDone; justDone = false;
+  // A step someone has already done never lights (they found it on their own).
+  if (today.sleep || c) guide.done("start");
+  if (c) ["flip", "keep", "kept"].forEach(guide.done);
+  if (did) guide.done("did");
+  if (ended) guide.done("end");
+  const label = main.textContent.trim();
+  if (!ended && (label === "Start your day" || label === "Draw your card")) guide.light(main, "start");
+  else if (c && !did && !ended && frontF === null && guide.keptBefore()) guide.light(() => card && card.querySelector(".did"), "did");
+  else if (landed && addPhoto) guide.light(addPhoto, "photo", { dim: false, wait: 400, breaths: 3 });
+  else if (!ended && label === "End your day" && (hr >= 18 || hr < 4)) guide.light(main, "end");
 }
 
 function changeToday() {
