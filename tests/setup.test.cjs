@@ -45,7 +45,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const shut = (p) => p.waitForSelector(".pc-host", { state: "detached", timeout: 5000 });
   const pickOne = async (p, n) => {
     await openCard(p, n);
-    await p.locator(".pc-opt").first().click({ force: true }); await p.locator(".pc-host button", { hasText: "Done" }).click({ force: true }); await shut(p);
+    await p.locator(".pc-opts .pill").first().click({ force: true }); await p.locator(".pc-host button", { hasText: "Done" }).click({ force: true }); await shut(p);
   };
   const pickPillars = async (p) => {
     for (const n of ["Friends", "Rest", "Work and study"]) await pickOne(p, n);

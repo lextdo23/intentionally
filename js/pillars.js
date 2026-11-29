@@ -137,6 +137,7 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
     const refresh = () => {
       rows.forEach(([el, key]) => { const on = picked.includes(key); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && picked.length >= 2); });
       const show = picked.length > 0;
+      if (foot) { foot.classList.toggle("said", show); foot.textContent = show ? picked.map((k) => MINDSETS[p].find(([, key]) => key === k)[0]).join(" · ") : "Pick one or two"; }
       if (show !== done.classList.contains("shown")) {
         done.classList.toggle("shown", show);
         anim(done, show ? [{ opacity: 0, transform: "translateY(10px) scale(.96)" }, { opacity: 1, transform: "none" }] : [{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 300 });
@@ -149,8 +150,9 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       else picked.push(key);
       note.textContent = ""; refresh();
     };
-    const opts = h("div.pc-opts", null, MINDSETS[p].map(([shown, key]) => {
-      const el = h("button.pc-opt", { onclick: () => tapRow(key) }, h("span", null, shown), h("span.pc-r", { "aria-hidden": "true" }));
+    // The card only asks; the answers sit under it as pills, like the pillars above (alex 2026-11-29: rows inside the card read like a form).
+    const opts = h("div.pills.pc-opts", null, MINDSETS[p].map(([shown, key]) => {
+      const el = h("button.pill", { onclick: () => tapRow(key) }, shown);
       rows.push([el, key]); return el;
     }));
     let kindEl = null;
@@ -166,18 +168,20 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       kindEl = h("div.pick-group.pc-kind", null, h("span.pick-head", null, "What kind? (optional)"), kp, addWrap);
     }
     const tint = PILLAR_COL[p] || "#a9b9d6";
+    // The card's foot says "Pick one or two" until there's an answer, then shows the answer, so the card fills in as they choose.
+    const foot = h("p.pc-two", { "aria-hidden": "true" });
     const front = h("div.pc-face.pc-front", null,
       h("div.ctag", null, h("i", { style: { background: tint } }), p),
       h("h2.pc-q", null, `Where are you at with ${ASK[p]}?`),
       h("p.pc-desc", null, DESC[p] + "."),
-      opts, h("p.pc-two", null, "Pick one or two"));
+      foot);
     const back = h("div.pc-face.pc-back", { "aria-hidden": "true" });
     const inner = h("div.pc-in", null, back, front);
     const card = h("div.pc-card", null, h("div.pc-corona", { "aria-hidden": "true" }), inner);
     const shade = h("div.pc-shade", { onclick: () => finish(false) });
     const glow = h("div.pc-glow", { "aria-hidden": "true" });
     const later = had ? h("button.btn-quiet.pc-later", { onclick: () => finish(true) }, "Not this one") : null;
-    const stack = h("div.pc-stack", null, card, ...[kindEl, note, done, later].filter(Boolean));
+    const stack = h("div.pc-stack", null, card, opts, ...[kindEl, note, done, later].filter(Boolean));
     const host = h("div.pc-host", { role: "dialog", "aria-modal": "true", "aria-label": `Where are you at with ${ASK[p]}` }, shade, glow, stack);
     document.body.append(host);
     refresh();
@@ -193,7 +197,7 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
     (async () => {
       anim(shade, [{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 150 : 450 });
       if (later) anim(later, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: reduce ? 0 : 900 });
-      if (kindEl) anim(kindEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: reduce ? 0 : 900 });
+      [opts, kindEl].filter(Boolean).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 350, delay: reduce ? 0 : 1250 + i * 80 }));
       if (reduce) { inner.style.transform = "rotateY(180deg)"; await anim(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 }).finished; }
       else {
         anim(glow, [{ opacity: 0, transform: "translateY(120px)" }, { opacity: 1, transform: "none" }], { duration: 700 });
@@ -224,7 +228,7 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       }
       sway && sway.cancel(); sway = null;
       card.classList.remove("lit");
-      [done, later, kindEl, note].filter(Boolean).forEach((el) => anim(el, [{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 200 }));
+      [done, later, opts, kindEl, note].filter(Boolean).forEach((el) => anim(el, [{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 200 }));
       if (reduce) await anim(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished;
       else if (kept && deckEl) {
         await anim(inner, [{ transform: "rotateY(180deg)" }, { transform: "rotateY(360deg)" }], { duration: 480, easing: CARD }).finished;
