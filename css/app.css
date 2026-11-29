@@ -1495,7 +1495,7 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .home-card .st-dots.big i { width: 6px; height: 6px; border-width: 1px; }
 .home-card .card-foot.mid-foot { justify-content: center; }
 .home-card .did.quiet { background: none; color: var(--dim); }
-.when-date { width: 100%; min-height: 48px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(239, 237, 233, .18);
+.when-date, .plan-note-in { width: 100%; min-height: 48px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(239, 237, 233, .18);
   background: rgba(239, 237, 233, .06); color: var(--ink); font: inherit; font-size: 17px; color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) { .stack-top { transition: none; } }
 .stack { position: relative; }
@@ -1521,6 +1521,7 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .stack-top:active::after { background: #1d1d20; }
 /* What sits under a shared date in front ("With …", "Not this time") lies over the kept, empty space under today's
    card, so the pile still never moves up or down. */
+.stack-under { align-self: stretch; display: flex; flex-direction: column; align-items: center; }
 .home-mid > .stack:not(:last-child) > .stack-under { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; }
 @media (prefers-reduced-motion: reduce) { .stack-tops { animation: none; } }
 
@@ -1536,6 +1537,12 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .plan-with > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-with b { color: var(--ink); font-weight: 600; }
 .plan-with .pic { flex: none; }
+.plan-under { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.plan-note-in:focus { outline: none; border-color: rgba(239, 237, 233, .45); }
+.plan-note { max-width: calc(100% - 2 * var(--edge, 20px)); min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--ink); font-family: inherit; font-size: 15px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-note-full { margin: 0; font-size: 17px; color: var(--ink); }
+.plan-note-in[hidden] { display: none; }
 .plan-no { margin-top: 4px; color: var(--dim); font-size: 17px; }
 /* "When is it?": the row of friends to invite. Room around each face so the ring and tick never get cut or touch the name. */
 .plan-invite h3 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
@@ -1553,6 +1560,7 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .fr-plan-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .fr-plan-text { font-size: 15px; color: var(--ink2); }
 .fr-plan-text b { color: var(--ink); font-weight: 600; }
+.fr-plan-note { font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-plan-btns { display: flex; gap: 8px; flex: none; }
 
 /* ---------- Today's card through the morning (alex 2026-11-27, thread "Map the choppy morning flow") ---------- */

@@ -68,7 +68,7 @@ const LOOK_IDS = ["daydeck", "cherry", "mono", "matcha", "mushroom", "pals", "ch
 // Set-a-date cards that can be shared (card number -> its short name, as LATER in js/later.js). A new one goes in both.
 export const PLAN_CARDS = { 88: "Date night", 57: "Family meal", 60: "Family visit", 32: "Weekend plan", 563: "Weekend fun", 540: "Hobby class", 534: "Evening for fun", 523: "Careers chat", 482: "Holiday at home",
   388: "Parkrun", 30: "Food at yours", 399: "Neighbours over", 6: "Hang out", 586: "Sunrise or sunset", 25: "Come along" };
-export const PLAN_LIMITS = { guests: 5, ahead: 60, keep: 3, owned: 20 };
+export const PLAN_LIMITS = { guests: 5, ahead: 60, keep: 3, owned: 20, note: 60 };
 const ymd = (t) => new Date(t).toISOString().slice(0, 10);
 const shortDay = (k) => { const d = new Date(k + "T12:00:00Z"); return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}`; };
 const MOOD_WORDS = ["awful", "rough", "low", "okay", "good", "really good", "great"];   // the app's own mood words, in words only
@@ -122,6 +122,7 @@ export function friendTables(sql) {
   try { sql.exec("ALTER TABLE reports ADD COLUMN comment TEXT"); } catch { /* already there */ }
   // Replies (alex 2026-11-26): parent is the comment a reply sits under, rto who it answers. Added once to older books.
   try { sql.exec("ALTER TABLE comments ADD COLUMN parent TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE plans ADD COLUMN note TEXT"); } catch { /* already there */ }   // a shared date's short note (alex 2026-11-30)
   try { sql.exec("ALTER TABLE comments ADD COLUMN rto TEXT"); } catch { /* already there */ }
 }
 
@@ -721,6 +722,11 @@ export const friendMethods = {
       if (!c || !row || c.who === me.id || !this.cMoment(me.id, row.id) || !this.cMay(c, me.id, row.owner)) return { error: "not_found", status: 404 };
       const d = JSON.parse(row.data), on = this.one("SELECT name FROM users WHERE id = ?", row.owner);
       who = c.who; comment = c.id; snap = { comment: c.text, on: { by: on ? on.name : "", kind: d.kind, text: d.text || "", cap: d.cap || "" } };
+    } else if (body.plan) {
+      // A friend's shared date with a note (alex 2026-11-30): reported as the person, with a copy of the invite.
+      const pl = this.one("SELECT p.* FROM plans p JOIN pguests g ON g.plan = p.id WHERE p.id = ? AND g.who = ?", String(body.plan), me.id);
+      if (!pl || pl.owner === me.id) return { error: "not_found", status: 404 };
+      who = pl.owner; snap = { invite: { what: PLAN_CARDS[pl.card] || "", day: pl.day, note: pl.note || "" } };
     } else if (body.moment) {
       const row = this.one("SELECT * FROM moments WHERE id = ?", String(body.moment));
       if (!row || row.owner === me.id || !this.fIsPal(me.id, row.owner)) return { error: "not_found", status: 404 };
@@ -845,7 +851,9 @@ export const friendMethods = {
       .map((g) => ({ g, u: this.one("SELECT * FROM users WHERE id = ?", g.who) })).filter((x) => x.u && (!meId || x.u.id === meId || this.fIsPal(meId, x.u.id)))
       .map((x) => this.fCard(x.u, { state: x.g.state }));
   },
-  plOut(p, meId) { return { id: p.id, card: p.card, day: p.day, made: p.made, guests: this.plGuests(p.id, meId) }; },
+  plOut(p, meId) { return { id: p.id, card: p.card, day: p.day, made: p.made, note: p.note || "", guests: this.plGuests(p.id, meId) }; },
+  // A shared date's note for a guest: hidden while the person who made it has their sharing paused.
+  plNote(p) { return p.note && !this.one("SELECT 1 AS x FROM paused WHERE user = ?", p.owner) ? p.note : ""; },
   // Your own shared dates (with who's in and who hasn't answered), and the ones friends invited you to.
   async plList(token) {
     const g = await this.fGate(token); if (g.error) return g;
@@ -853,18 +861,19 @@ export const friendMethods = {
     const mine = this.rows("SELECT * FROM plans WHERE owner = ? ORDER BY day", me.id).map((p) => this.plOut(p, me.id));
     const invited = this.rows("SELECT p.*, g.state FROM pguests g JOIN plans p ON p.id = g.plan WHERE g.who = ? ORDER BY p.day", me.id)
       .filter((p) => this.fIsPal(me.id, p.owner) && !this.fBlocked(me.id, p.owner))
-      .map((p) => ({ id: p.id, card: p.card, day: p.day, made: p.made, state: p.state, by: this.fCard(this.one("SELECT * FROM users WHERE id = ?", p.owner)),
+      .map((p) => ({ id: p.id, card: p.card, day: p.day, made: p.made, state: p.state, note: this.plNote(p), by: this.fCard(this.one("SELECT * FROM users WHERE id = ?", p.owner)),
         others: this.plGuests(p.id, me.id).filter((x) => x.username !== me.name && x.state === "in") }));
     return { ok: true, mine, invited };
   },
-  // Make or change a shared date: { id (to change one), card, day, made (the day the card was drawn), guests: [usernames] }.
+  // Make or change a shared date: { id (to change one), card, day, made (the day the card was drawn), guests: [usernames],
+  // note (optional, up to 60: what and where, alex 2026-11-30; plain text, kept with the plan and gone with it) }.
   // Only friends who ticked 18+ can be invited, up to 5. New guests get an invite; a new date tells everyone invited;
   // someone taken off the list is told only if they had said "I'm in".
   async plSave(token, body) {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, card = Number(body && body.card), day = String((body && body.day) || ""), made = String((body && body.made) || "");
     if (!PLAN_CARDS[card] || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{4}-\d{2}-\d{2}$/.test(made)) return { error: "bad_plan" };
-    const t = Date.now();
+    const t = Date.now(), note = body.note === undefined ? undefined : tidyText(body.note, PLAN_LIMITS.note);
     if (day < ymd(t - 2 * DAY) || day > ymd(t + PLAN_LIMITS.ahead * DAY)) return { error: "bad_plan" };
     this.plTidy();
     let p = body.id ? this.one("SELECT * FROM plans WHERE id = ? AND owner = ?", String(body.id), me.id) : null;
@@ -873,12 +882,13 @@ export const friendMethods = {
       .map((n) => this.fByName(n)).filter((u) => u && u.id !== me.id && this.fIsPal(me.id, u.id) && !this.fBlocked(me.id, u.id) && this.fProf(u.id).adult);
     if (!p) {
       const id = "p" + this.newToken().replace(/[^A-Za-z0-9]/g, "").slice(0, 15);
-      this.sql.exec("INSERT INTO plans (id, owner, card, day, made, at) VALUES (?, ?, ?, ?, ?, ?)", id, me.id, card, day, made, t);
+      this.sql.exec("INSERT INTO plans (id, owner, card, day, made, at, note) VALUES (?, ?, ?, ?, ?, ?, ?)", id, me.id, card, day, made, t, note || null);
       p = this.one("SELECT * FROM plans WHERE id = ?", id);
     } else if (p.day !== day || p.card !== card) {
       this.sql.exec("UPDATE plans SET day = ?, card = ? WHERE id = ?", day, card, p.id);
       for (const x of this.rows("SELECT who FROM pguests WHERE plan = ?", p.id)) await this.pPlan(x.who, `pm:${p.id}`);
     }
+    if (note !== undefined && note !== (p.note || "")) this.sql.exec("UPDATE plans SET note = ? WHERE id = ?", note || null, p.id);   // changing the note tells nobody
     const had = this.rows("SELECT who, state FROM pguests WHERE plan = ?", p.id), keep = new Set(want.map((u) => u.id));
     for (const x of had) if (!keep.has(x.who)) {
       this.sql.exec("DELETE FROM pguests WHERE plan = ? AND who = ?", p.id, x.who);

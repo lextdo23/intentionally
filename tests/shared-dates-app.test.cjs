@@ -51,16 +51,19 @@ const SHOTS = process.env.SHOTS === "1";
   const faces = await p.$$eval(".plan-face", (x) => x.map((b) => b.innerText.trim()));
   check(faces.join() === "Mia,Josh,sam", `"When is it?" lists friends to invite (${faces})`);
   await p.fill(".when-date", day(-6));
+  check(await p.$eval(".plan-note-in", (i) => i.hidden), "the note box waits until a friend is picked");
   await p.click('.plan-face[aria-label="Invite Mia"]'); await p.click('.plan-face[aria-label="Invite Josh"]');
   check(/Save and invite 2 friends/.test(await p.innerText(".sheet-host .btn-main")), "the button says who's being invited");
   await p.click('.plan-face[aria-label="Invite Josh"]');
   check(/Save and invite Mia/.test(await p.innerText(".sheet-host .btn-main")), "untick one and it names the one left");
   const geo = await p.$eval('.plan-face.on', (b) => { const r = b.querySelector(".plan-pic").getBoundingClientRect(), n = b.querySelector("span:last-child").getBoundingClientRect(), row = b.parentElement.getBoundingClientRect(); return { gap: n.top - r.bottom, top: r.top - 5 - row.top }; });
   check(geo.gap >= 3 && geo.top >= 0, `the picked friend's ring and tick never touch the name or get cut off (${JSON.stringify(geo)})`);
+  check(!(await p.$eval(".plan-note-in", (i) => i.hidden)) && (await p.$eval(".plan-note-in", (i) => i.maxLength)) === 60, "then an optional note box shows, up to 60");
+  await p.fill(".plan-note-in", "Pottery at 6, Newtown");
   await shot("1-when");
   await p.click(".sheet-host .btn-main"); await p.waitForTimeout(1500);
   const plan = sent.find((x) => x[0] === "plan");
-  check(plan && plan[1].card === 88 && plan[1].day === day(-6) && plan[1].made === day(0) && plan[1].guests.join() === "mia.k", "sends just the card number, the date and who");
+  check(plan && plan[1].card === 88 && plan[1].day === day(-6) && plan[1].made === day(0) && plan[1].guests.join() === "mia.k" && plan[1].note === "Pottery at 6, Newtown", "sends the card number, the date, who and the note");
   let s = await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")));
   check(s.days[day(0)].card.plan === "pAAAA" && s.days[day(0)].card.when === day(-6), "the plan is kept on the card, so it backs up with the day");
 
@@ -88,12 +91,13 @@ const SHOTS = process.env.SHOTS === "1";
   await shot("2b-invite-later");
 
   // ---- An invite on the friend's home ----
-  svc = { mine: [], invited: [{ id: "pB", card: 88, day: day(-8), made: day(2), state: "ask", by: pals[0], others: [] }] };
+  svc = { mine: [], invited: [{ id: "pB", card: 88, day: day(-8), made: day(2), state: "ask", by: pals[0], others: [], note: "Pottery at 6, Newtown" }] };
   await load(() => {});
   check((await tops()).some((t) => /Date night.*From Mia/.test(t)), `an invite waits as Date night · From Mia (${await tops()})`);
   await p.click(".stack-top >> nth=0", { force: true }); await p.waitForTimeout(1200);
   check(/From Mia/.test(await p.innerText(".stack-front .plan-from").catch(() => "")) && await p.$(".stack-front .did"), "in front: From Mia and I'm in");
   check(!!(await p.$(".plan-no")), "Not this time sits under the card");
+  check((await p.innerText(".plan-note").catch(() => "")).includes("“Pottery at 6, Newtown”"), "their note shows in quotes under the card");
   const fit = await p.evaluate(() => { const pill = document.querySelector(".pill"), no = document.querySelector(".plan-no"); return !pill || no.getBoundingClientRect().bottom <= pill.getBoundingClientRect().top; });
   check(fit, "nothing runs under the bottom pill");
   await shot("3-invite");

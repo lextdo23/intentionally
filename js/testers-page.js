@@ -81,7 +81,7 @@ const SHAPE = {
   invite_card: (v) => isObj(v) && isNum(v.id) && isInt(v.s, 0, 2),
   pymk_add: (v) => isObj(v) && isInt(v.m, 0, 1) && isInt(v.n, 0, 150), pymk_hide: (v) => isObj(v) && isInt(v.m, 0, 1) && isInt(v.n, 0, 150),
   share: (v) => isObj(v) && ["photo", "card", "own", "rest", "week"].includes(v.kind) && isInt(v.ago, 0, 4) && isInt(v.mood, 0, 1) && isInt(v.cap, 0, 1) && isInt(v.again, 0, 1) && ["pill", "home", "recap"].includes(v.from) && (v.card === undefined || isInt(v.card, 0, 1)) && (v.pos === undefined || ["t", "b", "o"].includes(v.pos)) && (v.crop === undefined || isInt(v.crop, 0, 1)) && (v.look === undefined || ["daydeck", "cherry", "mono", "matcha", "mushroom", "pals", "chrome"].includes(v.look)),
-  report: (v) => isObj(v) && ["moment", "comment", "person"].includes(v.kind) && isInt(v.why, 0, 4), report_open: (v) => ["moment", "comment", "person"].includes(v),
+  report: (v) => isObj(v) && ["moment", "comment", "person", "invite"].includes(v.kind) && isInt(v.why, 0, 4), report_open: (v) => ["moment", "comment", "person", "invite"].includes(v),
   comment: (v) => isObj(v) && isInt(v.own, 0, 1) && ["feed", "button", "bell"].includes(v.from) && (v.reply == null || isInt(v.reply, 0, 1)), csee: (v) => v === 0 || v === 1, comment_open: (v) => ["feed", "button", "bell"].includes(v), uncomment: (v) => v === "own" || v === "theirs",
   share_open: (v) => ["pill", "home"].includes(v), see: (v) => v === 0 || v === 1, seen_by: (v) => v === "own" || v === "theirs", unshare: (v) => v === 1, hide: (v) => v === 1, unhide: (v) => v === 1, grid_open: (v) => v === 1, photo_backed: (v) => v === 1, photo_backup: (v) => v === "on" || v === "off", photo_backup_note: (v) => v === 1, photo_backup_wait: (v) => ["daily_limit", "photos_full", "photos_off"].includes(v), friends_list: (v) => v === 1, photo_card: (v) => v === 1, photo_zoom: (v) => v === 1, see_double: (v) => v === 1,
   edit_open: (v) => ["photo", "card", "own", "rest"].includes(v), photo_adjust_open: (v) => v === "share" || v === "edit", photo_adjust: (v) => v === 1, photo_replace: (v) => v === "cam" || v === "lib",
@@ -96,7 +96,7 @@ const SHAPE = {
   // Cards that happen later (alex 2026-11-27, js/later.js): days ahead only, never the date.
   plan_date: (v) => isObj(v) && isNum(v.id) && isInt(v.d, -1, 60), week_tick: (v) => isObj(v) && isNum(v.id) && isInt(v.t, 1, 7) && isInt(v.n, 1, 7) && isInt(v.day, 0, 6),
   week_untick: isNum, stack_front: (v) => ["today", "date", "week"].includes(v), plan_photo: (v) => v === "date" || v === "week",
-  plan_invite: (v) => isObj(v) && isNum(v.id) && isInt(v.n, 0, 5) && isInt(v.f, 0, 1), plan_join: (v) => isObj(v) && isInt(v.y, 0, 1) && isInt(v.f, 0, 1),
+  plan_invite: (v) => isObj(v) && isNum(v.id) && isInt(v.n, 0, 5) && isInt(v.f, 0, 1) && (v.t === undefined || isInt(v.t, 0, 1)), plan_join: (v) => isObj(v) && isInt(v.y, 0, 1) && isInt(v.f, 0, 1),
   plan_invite_open: (v) => v === 0 || v === 1, plan_leave: (v) => v == null || v === true || v === 1, plan_off: (v) => v == null || v === true || v === 1,
   card_how: (v) => isObj(v) && isNum(v.id) && isInt(v.how, 0, 4),
   card_felt: (v) => isObj(v) && isNum(v.id) && isArr(v.f) && v.f.every((i) => isInt(i, 0, 9)),
@@ -901,6 +901,7 @@ async function reportsView() {
       if (s.cap) { const p = document.createElement("p"); p.textContent = `Caption: "${s.cap}"`; wrap.append(p); }
       if (s.mood) { const p = document.createElement("p"); p.className = "note"; p.textContent = `Felt ${s.mood}${s.feel && s.feel.length ? " · " + s.feel.join(", ") : ""}`; wrap.append(p); }
     } else {
+      if (s.invite) { const p = document.createElement("p"); p.textContent = `Their invite to ${s.invite.what || "a plan"} on ${s.invite.day}: "${s.invite.note || "(no note)"}"`; wrap.append(p); }
       const p = document.createElement("p"); p.textContent = `Their profile: name "${(s.profile || {}).name || "(none)"}", This season "${(s.profile || {}).season || "(none)"}".`; wrap.append(p);
       if (r.photo) { const im = document.createElement("img"); im.alt = "Their profile photo"; im.src = r.photo; wrap.append(im); const n = document.createElement("p"); n.className = "note"; n.textContent = "Their profile photo. Pausing their sharing also hides it from friends (they see the smile)."; wrap.append(n); }
     }
@@ -916,7 +917,7 @@ async function reportsView() {
         <div class="row two"><button class="keep">Keep it</button>${(r.moment || r.comment) && r.still ? `<button class="main remove">${r.comment ? "Remove the comment" : "Remove the moment"}</button>` : ""}</div>
         <button class="pause"></button><p class="note msg" aria-live="polite"></p>`;
       el.querySelector(".m").textContent = `${WHY[r.why] || r.why} · ${ago(r.at)} · reported by @${r.by}${r.held ? " · held back from feeds" : ""}`;
-      el.querySelector(".who").textContent = `${r.comment ? "A comment by" : r.moment ? "A moment by" : "The account"} @${r.who}${r.about > 1 ? ` · ${r.about} reports about them so far` : ""}${r.moment && !r.still ? " · they've since removed it" : r.comment && !r.still ? " · it's since been removed" : ""}`;
+      el.querySelector(".who").textContent = `${r.comment ? "A comment by" : r.moment ? "A moment by" : r.snap && r.snap.invite ? "An invite note by" : "The account"} @${r.who}${r.about > 1 ? ` · ${r.about} reports about them so far` : ""}${r.moment && !r.still ? " · they've since removed it" : r.comment && !r.still ? " · it's since been removed" : ""}`;
       el.querySelector(".w").append(what(r));
       const n = el.querySelector(".rnote"); if (r.note) n.textContent = `Their words: "${r.note}"`; else n.remove();
       el.querySelector(".pause").textContent = r.paused ? "Let them share again" : "Pause their sharing";
@@ -935,7 +936,7 @@ async function reportsView() {
     if (dl) q.done.forEach((r) => {
       const el = document.createElement("div"); el.className = "item";
       el.innerHTML = `<span class="t"></span><span class="meta"></span><span class="chip"></span>`;
-      el.querySelector(".t").textContent = `@${r.who}: ${(r.snap && (r.snap.comment || r.snap.cap || r.snap.text)) || (r.moment ? "a moment" : "their account")}`;
+      el.querySelector(".t").textContent = `@${r.who}: ${(r.snap && (r.snap.comment || r.snap.cap || r.snap.text || (r.snap.invite && r.snap.invite.note))) || (r.moment ? "a moment" : "their account")}`;
       el.querySelector(".meta").textContent = `${WHY[r.why] || r.why} · reported by @${r.by} · answered ${ago(r.done || r.at)}${r.paused ? " · still paused" : ""}`;
       const [label, look] = STATE[r.state] || [r.state, "ok"], chip = el.querySelector(".chip"); chip.textContent = label; chip.classList.add(look);
       dl.append(el);
