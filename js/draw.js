@@ -458,7 +458,8 @@ export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onD
     el.classList.add("did"); if (flip) el.classList.add("fresh");
     const size = el.querySelector(".front .size"), foot = h("span.card-foot");
     size.replaceWith(foot);
-    foot.append(felt && felt.length ? feltEl(felt) : size, tickEl(c));
+    // The camera stays in the done card's foot, beside the tick (alex 2026-11-30: "Add a photo" moved into the card).
+    foot.append(felt && felt.length ? feltEl(felt) : size, onCam ? h("span.foot-right", null, camBtn(photo, onCam), tickEl(c)) : tickEl(c));
   }
   // The Daydeck back carries the day's date in its corner (alex 2026-11-23): Daydeck is a deck of days.
   if (state === "down") back.append(h("span.card-date", { "aria-hidden": "true" }, new Date(date || now()).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "")));
@@ -685,8 +686,6 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
     // The gold word takes the size's place while the card is still moving.
     if (any) {
       const size = el.querySelector(".card-foot .size"), w = feltEl(list);
-      const cam = el.querySelector(".card-cam");
-      if (cam) { cam.style.transition = "opacity .4s ease"; cam.style.opacity = "0"; setTimeout(() => cam.remove(), D(400)); }
       if (size) { size.classList.add("out"); w.classList.add("enter"); setTimeout(() => { size.replaceWith(w); requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove("enter"))); }, D(600)); }
     }
     // Then it greys out to its done look, as the glow dies. The gold word stays gold.

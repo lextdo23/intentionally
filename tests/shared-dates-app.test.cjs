@@ -158,6 +158,30 @@ const SHOTS = process.env.SHOTS === "1";
   await p.evaluate(async (k) => (await import("./js/days.js")).openDay(k), day(8)); await p.waitForTimeout(800);
   check(!(await p.$$eval(".sheet-host button.btn-soft", (b) => b.map((x) => x.textContent))).includes("Invite friends"), "a date that's been and gone has no Invite friends");
 
+  // ---- Invited, with their faces, staying under today's card; the camera in the done card (alex 2026-11-30) ----
+  svc = { mine: [{ id: "pH", card: 88, day: day(-6), made: day(0), guests: [{ ...pals[0], state: "ask" }, { ...pals[1], state: "ask" }] }], invited: [] };
+  await load((d) => { d[day(0)].card = { id: 88, at: Date.now() - 3600e3, done: true, how: 3, hands: [[88, 460, 57]], when: day(-6), plan: "pH" }; });
+  check(/^Invited Mia and Josh$/.test((await p.innerText(".home-hold .invited-row").catch(() => "")).trim()), "under today's card: Invited Mia and Josh");
+  check((await p.$$(".home-hold .invited-row .inv-faces > *")).length === 2, "with both their faces");
+  check(!(await p.$(".home-hold .add-photo")) && !!(await p.$(".home-hold .home-card .card-foot .card-cam")), "no Add a photo under the card: the camera sits in the done card");
+  const tickRight = await p.evaluate(() => { const f = document.querySelector(".home-hold .home-card .card-foot"), cam = f.querySelector(".card-cam"), t = f.querySelector(".tick-done"); return cam.getBoundingClientRect().right <= t.getBoundingClientRect().left; });
+  check(tickRight, "the camera sits just before the tick");
+  await shot("8-invited");
+  await p.click(".home-hold .invited-row"); await p.waitForTimeout(800);
+  check(/Invite friends/.test(await p.innerText(".sheet-host h2").catch(() => "")), "tapping it opens Invite friends");
+  svc.mine[0].guests[0].state = "in";
+  await load((d) => { d[day(0)].card = { id: 88, at: Date.now() - 3600e3, done: true, how: 3, hands: [[88, 460, 57]], when: day(-6), plan: "pH" }; });
+  check(/Mia's in · Invited Josh/.test(await p.innerText(".home-hold .invited-row").catch(() => "")), "when Mia says yes: Mia's in · Invited Josh");
+  // A card that says "invite", still to do: the line takes the place of "Send the invite".
+  svc = { mine: [{ id: "pI", card: 25, day: day(0), made: day(0), guests: [{ ...pals[0], state: "ask" }] }], invited: [] };
+  await load((d) => { d[day(0)].card = { id: 25, at: Date.now() - 3600e3, hands: [[25, 460, 57]], when: day(0), plan: "pI" }; });
+  check(!(await p.$(".home-hold .invite-row")) && /Invited Mia/.test(await p.innerText(".home-hold .invited-row").catch(() => "")), "an invite card shows Invited Mia instead of Send the invite");
+  await shot("9-invite-card");
+  // Nobody invited: no line.
+  svc = { mine: [], invited: [] };
+  await load((d) => { d[day(0)].card = { id: 88, at: Date.now() - 3600e3, done: true, how: 3, hands: [[88, 460, 57]] }; });
+  check(!(await p.$(".home-hold .invited-row")), "no line when nobody's invited");
+
   check(!errors.length, `no errors (${errors.join("; ")})`);
   await b.close(); server.close(); done();
 })();
