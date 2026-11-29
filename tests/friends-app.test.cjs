@@ -255,6 +255,10 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   check((await sam.get("/a/f/face?u=mia.k")).data === miaFace, "Mia's photo picture reaches her friends");
   check((await sam.get("/a/f")).friends.find((x) => x.username === "mia.k").pic === "photo", "and Sam's list shows she has one");
   check(!!(await p.$('#friends .mo-post:has-text("Walked to work") .mo-who .pic img')), "Mia sees her own photo on her own moment");
+  // How much of the feed is read (alex 2026-11-29, tester page "What does each tester do each day?"): only friends' moments are counted, plus the end.
+  const fr = await p.evaluate(() => { const own = [...document.querySelectorAll("#friends .mo-post")].find((x) => /Walked to work/.test(x.textContent)), theirs = [...document.querySelectorAll("#friends .mo-post")].find((x) => /Slept in/.test(x.textContent)), end = document.querySelector("#friends .mo-end");
+    return !!(own && theirs && end) && !own.dataset.w && theirs.dataset.w === "tab" && end.dataset.w === "tab" || JSON.stringify([!!own, !!theirs, !!end, own && own.dataset.w, theirs && theirs.dataset.w]); });
+  check(fr === true, "the feed counts friends' moments read on the Friends tab, never your own " + (fr === true ? "" : fr));
   // Photos first: yesterday has a photo, so it's offered before the card
   await p.evaluate(async (k) => { const ph = await import("./js/photos.js"); const c = document.createElement("canvas"); c.width = ph.W; c.height = ph.H; const x = c.getContext("2d"); x.fillStyle = "#6b7f72"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#e3c486"; x.beginPath(); x.arc(700, 500, 160, 0, 7); x.fill(); await ph.save(k, c, { src: "lib" }); }, day(1));
   await p.waitForTimeout(500);

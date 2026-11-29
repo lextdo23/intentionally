@@ -27,7 +27,7 @@ export function area(n) {
   if (/^crumb/.test(n)) return "Crumbs";
   if (/^wrap_/.test(n)) return "Weekly recap";
   if (/^(level|unlock|locked_tap)/.test(n)) return "Levels";
-  if (/^(friend|share|see$|see_double|unshare|edit_open|moment_edit|hide$|unhide|report|grid_open|common_open|pymk_|pal_sheet|pal_row|fbox_|notes_open|profile|avatar|comment|uncomment|seen_by|csee$)/.test(n)) return "Friends";
+  if (/^(friend|share|see$|see_double|unshare|edit_open|moment_edit|hide$|unhide|report|grid_open|common_open|pymk_|feed_seen|pal_sheet|pal_row|fbox_|notes_open|profile|avatar|comment|uncomment|seen_by|csee$)/.test(n)) return "Friends";
   if (/^(setup|signup_|signin|first_window|deck_skip)/.test(n)) return "Setup and sign-up";
   if (/^(settings_open|rename|name$|signout|account_delete|restore|save_copy|nudge_allow|notif_)/.test(n)) return "Settings";
   return "Other";
@@ -66,6 +66,69 @@ export function visits(ev) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+// What a tester did on each day (by Daydeck's day, which starts at 4am): code -> day -> what happened.
+export function dayActivity(ev, keyOf) {
+  const out = {};
+  for (const e of ev) {
+    const a = ((out[e.code] = out[e.code] || {})[keyOf(e.t)] = out[e.code][keyOf(e.t)] || { read: 0, shared: 0, see: 0, comments: 0, photos: 0, crumbs: 0 });
+    const n = e.name, v = e.val;
+    if (n === "am_done") a.am = 1;
+    else if (n === "pm_done") a.pm = 1;
+    else if (n === "card_keep") a.kept = 1;
+    else if (n === "card_did") a.did = 1;
+    else if (n === "card_undo") a.did = 0;
+    else if (n === "card_rest") a.rest = 1;
+    else if (n === "photo_add" || n === "photo_change") a.photos++;
+    else if (n === "days_open") a.days = 1;
+    else if (n === "crumb_add") a.crumbs++;
+    else if (n === "wrap_open") a.recap = 1;
+    if (n === "feed_seen" && v && Number.isInteger(v.n)) a.read += v.n;
+    if (n === "share") a.shared++;
+    if ((n === "see" && v === 1) || n === "see_double") a.see++;
+    if (n === "comment") a.comments++;
+    if ((n === "tab" && v === "friends") || (n !== "feed_seen" && area(n) === "Friends") || n === "feed_seen") a.friends = 1;
+    if (!SYS.has(n) && n !== "error" && n !== "tab") a.taps = 1;
+  }
+  return out;
+}
+// One kind for a day, from what was done on it.
+export function dayKind(a) {
+  const ci = a.am || a.pm, card = a.did || a.rest;
+  if (a.am && a.pm && card) return "The full day";
+  if (ci && card) return "Check-ins and the card";
+  if (ci) return "Check-ins, no card";
+  if (card) return "The card, no check-in";
+  if (a.friends) return "Just friends";
+  return a.taps ? "Something else" : "Opened and left";
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export function didWords(a) {
+  const w = [];
+  if (a.am) w.push("Morning check-in");
+  if (a.rest) w.push("Rest day");
+  else if (a.did) w.push("Card done");
+  else if (a.kept) w.push("Drew a card, not done");
+  if (a.photos) w.push(plural(a.photos, "photo", "photos"));
+  if (a.pm) w.push("Evening check-in");
+  if (a.read) w.push(`Read ${plural(a.read, "moment", "moments")}`);
+  else if (a.friends) w.push("Friends");
+  if (a.shared) w.push(`Shared ${a.shared}`);
+  if (a.see) w.push(`Said I see you ${a.see === 1 ? "once" : a.see + " times"}`);
+  if (a.comments) w.push(plural(a.comments, "comment", "comments"));
+  if (a.crumbs) w.push(plural(a.crumbs, "crumb", "crumbs"));
+  if (a.days) w.push("Your days");
+  if (a.recap) w.push("Weekly recap");
+  return w;
+}
+// A tester's last 14 days (from the day they started), newest first.
+function lastDays(t, today, startOf, dayDiff) {
+  const n = Math.min(14, Math.max(1, dayDiff(startOf(t), today) + 1)), out = [];
+  const [y, m, d] = today.split("-").map(Number);
+  for (let i = 0; i < n; i++) { const x = new Date(y, m - 1, d - i); out.push(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`); }
+  return out;
+}
+const dayName = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }); };
+
 const clock = (m) => m == null ? "–" : `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${m < 720 ? "am" : "pm"}`;
 export const dur = (s) => s == null ? "–" : s < 60 ? `${s} sec` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} hr ${Math.round((s % 3600) / 60)} min`;
 const gapWords = (ms) => ms == null ? "–" : ms < 3600e3 ? `${Math.max(1, Math.round(ms / 6e4))} min` : ms < 48 * 3600e3 ? `${Math.round(ms / 3600e3)} hr` : `${Math.round(ms / 864e5)} days`;
@@ -101,6 +164,33 @@ export function usageHtml(testers, ev, today, h) {
       `<tr><td>${esc(r.t.code)}</td><td>${r.len} day${r.len === 1 ? "" : "s"}</td><td>${r.opened} of ${r.len} (${pct(r.opened, r.len)}%)</td><td>${r.perDay ?? "–"}</td><td>${dur(r.visit)}</td><td>${dur(r.day)}</td><td>${clock(r.card)}</td><td>${when(r.last)}</td></tr>`).join("")}</tbody></table></div>
      <p class="note">"Days opened" is what other apps call stickiness: the share of days someone comes back. Visits and times are the usual (middle) day, so one long evening doesn't skew it.</p>`,
     "Daydeck is built for two short visits a day, so a good row looks like most days opened, about 2 visits a day, and a few minutes in total. Lots of days but long times can mean a screen is slow or confusing.");
+
+  // 1b. What each tester does each day (alex 2026-11-29: "they could check in and out but not do the card, or scroll the
+  // feed but not do their card"). Each day a tester opened Daydeck becomes one kind of day, and each tester's last two
+  // weeks are listed day by day with what they did. Built from records tester mode already sends, plus feed_seen.
+  const dayAct = dayActivity(ev, keyOf);
+  const kinds = {}, byTester = {};
+  for (const t of testers) for (const k of Object.keys(perDay[t.code] || {})) {
+    const a = (dayAct[t.code] || {})[k] || {}, kind = dayKind(a);
+    kinds[kind] = (kinds[kind] || 0) + 1;
+    const b = byTester[t.code] = byTester[t.code] || {}; b[kind] = (b[kind] || 0) + 1;
+  }
+  const opened = Object.values(kinds).reduce((x, y) => x + y, 0);
+  const share = (code, f) => { const d = perDay[code] || {}, ks = Object.keys(d); return ks.length ? `${pct(ks.filter((k) => f((dayAct[code] || {})[k] || {})).length, ks.length)}%` : "–"; };
+  const mostly = (code) => { const b = byTester[code]; if (!b) return "–"; const [k] = Object.entries(b).sort((x, y) => y[1] - x[1])[0]; return k; };
+  const DAY_KINDS = ["The full day", "Check-ins and the card", "Check-ins, no card", "The card, no check-in", "Just friends", "Something else", "Opened and left"];
+  html += sec("What does each tester do each day?", "Every day a tester opened Daydeck, sorted into one kind of day by what they did. The table shows how often each tester did each part on the days they opened it, and the kind of day they have most.",
+    (opened ? bars(DAY_KINDS.filter((k) => kinds[k]).map((k) => [k, kinds[k]]), opened) : `<p class="sub">No days yet.</p>`) +
+    `<div style="height:16px"></div><div class="tbl"><table><thead><tr><th>Tester</th><th>Morning</th><th>Card done</th><th>Evening</th><th>Friends</th><th>Shared</th><th>Mostly</th></tr></thead><tbody>${rows.filter((r) => r.opened).map((r) =>
+      `<tr><td>${esc(r.t.code)}</td><td>${share(r.t.code, (a) => a.am)}</td><td>${share(r.t.code, (a) => a.did || a.rest)}</td><td>${share(r.t.code, (a) => a.pm)}</td><td>${share(r.t.code, (a) => a.friends)}</td><td>${share(r.t.code, (a) => a.shared)}</td><td>${esc(mostly(r.t.code))}</td></tr>`).join("")}</tbody></table></div>
+     <p class="note">The full day is the morning check-in, the card (or a rest day) and the evening check-in. "Just friends" is a day spent only on Friends: the feed, profiles, sharing or comments. A rest day counts as the card. Each tester's own days are listed below.</p>` +
+    `<div class="visits">${rows.filter((r) => r.n).map((r) => `<details><summary><b>${esc(r.t.code)}</b> · mostly ${esc(mostly(r.t.code).toLowerCase())}</summary><ul>${lastDays(r.t, today, startOf, dayDiff).map((k) => {
+      const v = (perDay[r.t.code] || {})[k], a = (dayAct[r.t.code] || {})[k] || {};
+      if (!v) return `<li><span>${esc(dayName(k))}</span><span class="meta">Didn't open Daydeck</span></li>`;
+      const secs = v.every((x) => x.known) ? v.reduce((s, x) => s + x.secs, 0) : null;
+      return `<li><span>${esc(dayName(k))} · ${esc(dayKind(a))}</span><span class="meta">${esc(didWords(a).join(" · ") || "Nothing tapped")} · ${v.length} visit${v.length === 1 ? "" : "s"}${secs == null ? "" : `, ${dur(secs)}`}</span></li>`;
+    }).join("")}</ul></details>`).join("")}</div>`,
+    "this shows what each person is really on Daydeck for. Lots of \"Check-ins, no card\" means the card isn't landing for them; lots of \"Just friends\" means they come for friends, so the card could be nudged from there. Moments read only count from app d186 on.");
 
   // 2. Coming back after day one
   const ret = [1, 2, 7, 14, 30].map((n) => {

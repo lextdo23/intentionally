@@ -89,7 +89,7 @@ export function openNotes() {
     if (dates.length) parts.push(h("section.fr-sec", null, h("h2.fr-sec-head", null, "Invites"), dates.map((x) => planRow(x, redraw))));
     if (talk.length) parts.push(h("section.fr-sec", null, h("h2.fr-sec-head", null, "New comments"), talk.map(commentNote)));
     if (list.length) parts.push(h("section.fr-sec", null, h("h2.fr-sec-head", null, "New moments"),
-      moments.feedList(list, { onPerson: openPerson, onChange: (m, gone) => { if (gone) { list = list.filter((x) => x.id !== gone.id); again(); } } })));
+      moments.feedList(list, { where: "bell", onPerson: openPerson, onChange: (m, gone) => { if (gone) { list = list.filter((x) => x.id !== gone.id); again(); } } })));
     if (!list.length && !talk.length && !(data && data.asksYou.length) && !(data && data.me.adult && plans.waiting().length)) parts.push(h("div.tab-empty.small", null, h("h2", null, "Nothing new"), h("p", null, "You're all caught up.")));
     return h("div.fr-body", null, parts);
   });
@@ -389,7 +389,7 @@ function body() {
     const list = moments.cachedFeed();
     if (!list) { parts.push(h("div.tab-empty.small", null, h("span.fr-ring", { role: "status", "aria-label": "Loading" }))); moments.loadFeed().then(() => fScreen && fScreen.isConnected && drawFriends(fScreen)); }
     else if (!list.length) parts.push(h("div.tab-empty.small", null, h("h2", null, "Nothing shared yet"), h("p", null, "When friends share a moment, it'll show here. Tap Share a moment to share one of yours.")));
-    else parts.push(moments.feedList(list, { onPerson: openPerson, onChange: (m, gone) => { if (gone) again(); } }));
+    else parts.push(moments.feedList(list, { where: "tab", onPerson: openPerson, onChange: (m, gone) => { if (gone) again(); } }));
   } else {
     parts.push(h("div.tab-empty.fr-start", null, faces(["sprout", "bunny", "bear"]),
       h("h2", null, "Add a few friends"),

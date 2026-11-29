@@ -77,6 +77,40 @@ const DAY = 864e5, MIN = 6e4;
   check(/8:02 am/.test(u.row), `each tester's usual card time is in the table (${u.row.replace(/\s+/g, " ")})`);
   check(/length unknown/.test(u.recent) && /from a notification/.test(u.recent) && /1 error/.test(u.recent), "recent visits show length, notifications and errors");
   check(/Error-free visits: 75%/.test(u.smooth), "error-free visits are a share of all visits");
+  // 3. What each tester does each day (alex 2026-11-29): each opened day becomes one kind, and the tester's own days are listed.
+  const D = { code: "T-DAY", joined: start, seen: now, phone: "iPhone", version: "d186", started: kOf(start), nudges: "{}" };
+  const dv = (t, name, val) => ({ code: "T-DAY", t, name, val: val === undefined ? null : JSON.stringify(val) });
+  const E2 = [
+    // day 0: the full day
+    dv(at(0, 8), "open"), dv(at(0, 8) + 5e3, "am_done", { secs: 40 }), dv(at(0, 8) + 9e3, "card_keep", { id: 1 }), dv(at(0, 8) + 20e3, "card_did", 1), dv(at(0, 8) + 30e3, "close", 30),
+    dv(at(0, 20), "open"), dv(at(0, 20) + 5e3, "pm_done", { secs: 50 }), dv(at(0, 20) + 9e3, "close", 9),
+    // day 1: both check-ins, card drawn but never done
+    dv(at(1, 8), "open"), dv(at(1, 8) + 5e3, "am_done", { secs: 40 }), dv(at(1, 8) + 9e3, "card_keep", { id: 2 }), dv(at(1, 8) + 20e3, "close", 20),
+    dv(at(1, 21), "open"), dv(at(1, 21) + 5e3, "pm_done", { secs: 50 }), dv(at(1, 21) + 9e3, "close", 9),
+    // day 2: only the Friends feed: read 7 moments, said I see you twice, one comment
+    dv(at(2, 13), "open"), dv(at(2, 13) + 2e3, "tab", "friends"), dv(at(2, 13) + 5e3, "see", 1), dv(at(2, 13) + 6e3, "see_double", 1),
+    dv(at(2, 13) + 8e3, "comment", { own: 0, from: "feed", reply: 0 }), dv(at(2, 13) + 60e3, "feed_seen", { w: "tab", n: 7, end: 1 }), dv(at(2, 13) + 60e3, "close", 60),
+    // day 3: opened and left
+    dv(at(3, 9), "open"), dv(at(3, 9) + 4e3, "close", 4),
+  ];
+  const err2 = await p.evaluate((d) => { try { window.__render(d); return null; } catch (e) { return e.message; } }, { at: now, testers: [D], days: [], events: E2 });
+  check(err2 === null, "the page shows each tester's days without errors" + (err2 ? ": " + err2 : ""));
+  await p.click('.ttabs [data-tab="usage"]');
+  const dd = await p.evaluate(() => {
+    const s = [...document.querySelectorAll('#out [data-g="usage"]')].find((x) => x.querySelector("h2") && x.querySelector("h2").textContent === "What does each tester do each day?");
+    if (!s) return [...document.querySelectorAll("#out h2")].map((x) => x.textContent).join(" / ");
+    s.querySelectorAll("details").forEach((d) => (d.open = true));
+    return { text: s.innerText, row: (s.querySelector("tbody tr") || {}).innerText || "", items: [...s.querySelectorAll("details li")].map((li) => li.innerText.replace(/\s+/g, " ")) };
+  });
+  check(dd && typeof dd === "object", "the day-by-day section shows " + (typeof dd === "string" ? dd : ""));
+  if (dd) {
+    check(/The full day\s*1/.test(dd.text) && /Check-ins, no card\s*1/.test(dd.text) && /Just friends\s*1/.test(dd.text) && /Opened and left\s*1/.test(dd.text), "each opened day is one kind of day");
+    check(/T-DAY\s+50%\s+25%\s+50%\s+25%\s+0%/.test(dd.row), `how often each part was done on opened days (${dd.row.replace(/\s+/g, " ")})`);
+    check(dd.items.some((x) => /Just friends/.test(x) && /Read 7 moments/.test(x) && /Said I see you 2 times/.test(x) && /1 comment/.test(x)), "a friends day says how many moments were read, I see yous and comments");
+    check(dd.items.some((x) => /Check-ins, no card/.test(x) && /Drew a card, not done/.test(x)), "a card drawn but not done is said");
+    check(dd.items.some((x) => /Didn't open Daydeck/.test(x)), "days without an open are listed too");
+    check(dd.items.length === 9, `the last days since starting are listed (${dd.items.length})`);
+  }
   check(errors.length === 0, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
 })();
