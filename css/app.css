@@ -457,6 +457,12 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .mrow { min-height: 52px; padding: 8px 16px; border-radius: 16px; background: var(--fill2); text-align: left; font-size: 17px; transition: background .2s, color .2s, opacity .2s; }
 .mrow[aria-pressed="true"] { background: var(--ink); color: var(--on-sun); font-weight: 600; }
 .pick-text { width: 100%; padding: 12px 14px; border-radius: 12px; border: 0; background: var(--fill); font: inherit; font-size: 17px; color: var(--ink); resize: none; }
+/* One pillar screen (alex 2026-11-29): pills in the middle, a hint under them, the question in a sheet. */
+.pick-pills { justify-content: center; gap: 10px; }
+.pick-pills .pill { min-height: 46px; padding: 0 20px; font-size: 17px; }
+.pick-wrap { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.pick-hint { font-size: 15px; color: var(--dim); text-align: center; margin-top: 8px; }
+.pick-eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sun); }
 .mini-deck { position: relative; width: 120px; height: 178px; align-self: center; margin: 8px 0 16px; }
 .mini-deck i { position: absolute; inset: 0; border-radius: 14px; background: #c97f12; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 1px rgba(0, 0, 0, .25); }   /* a little deck of Daydeck slabs (new look) */
 .mini-deck i:nth-child(1) { transform: translate(6px, 6px); } .mini-deck i:nth-child(2) { transform: translate(3px, 3px); }

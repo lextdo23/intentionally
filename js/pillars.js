@@ -4,7 +4,7 @@
 // The screens say things in plain first-person lines; MINDSETS maps each line to the card bank's name for it.
 import { h, LIFELINE } from "./util.js";
 import * as store from "./store.js";
-import { roundBtn } from "./ui.js";
+import { roundBtn, openSheet } from "./ui.js";
 import { log } from "./tester.js";
 import { show as showStep, close, step as makeStep, where, spacer, mainBtn, begin } from "./checkin.js";
 
@@ -30,6 +30,12 @@ export const MINDSETS = {
   "Meaning": [["I want to work out my values", "Work out my values"], ["My days feel like they're on repeat", "Days on repeat"], ["I want more moments that take my breath away", "Breath away"], ["I want to connect with my heritage", "Connect with my heritage"]],
   "Self": [["I want to be kinder to myself", "Kinder to myself"], ["I want to feel more confident", "More confident"], ["I want to feel okay in my body", "Okay in my body"], ["I compare myself to others", "Compare myself to others"], ["I'm working out who I am", "Working out who I am"], ["I want to understand my feelings better", "Understand my feelings"]],
 };
+// One line each saying what a pillar covers, drawn from its own mindsets (alex 2026-11-29). Shown in the sheet.
+export const DESC = { "Friends": "Feeling close, seeing them, meeting new people", "Family": "Being closer, or finding your way with it",
+  "Love": "A relationship, dating, or getting over one", "Community": "Belonging somewhere and finding your people",
+  "Move": "Moving your body in a way you enjoy", "Rest": "Sleep, switching off and having energy",
+  "Work and study": "Getting things done and finding your path", "Play and create": "Hobbies, making things and having fun",
+  "Meaning": "Your values, wonder, and where you come from", "Self": "Being kind to yourself and knowing who you are" };
 const ASK = { "Friends": "friends", "Family": "family", "Love": "love", "Community": "community", "Move": "moving your body", "Rest": "rest",
   "Work and study": "work and study", "Play and create": "play and making things", "Meaning": "meaning", "Self": "yourself" };
 export const MOVE_KINDS = ["Gym", "Running", "Walking", "Yoga", "Sport", "Dance"];
@@ -62,12 +68,15 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
   const quit = () => { log("pick_quit", st.at); close(false); };
   const closeBtn = () => roundBtn("close", "Stop for now", quit);
 
-  // ---------- Step 1: which pillars ----------
+  // ---------- One screen: pillars, and where you're at with each (alex 2026-11-29, option A on the setup walkthrough) ----------
+  // The pillars sit as pills, as before. Tapping one slides up a small sheet asking where they're at with it, so the
+  // second question comes the moment a pillar is picked and never as a surprise. A pillar counts once it has an answer;
+  // a picked pillar is simply white (no tick). Their own pillar gets an optional "write something" box in the same sheet.
   function pillars() {
     st.at = "pillars";
     const note = h("p.note", { "aria-live": "polite" });
     const said = h("p.said", { "aria-live": "polite" });
-    const btn = mainBtn("", false, () => { log("pick_pillars", [...st.picked, ...st.own.map(() => "Own")]); st.i = 0; mindset(); });
+    const btn = mainBtn("", false, () => { log("pick_pillars", [...st.picked, ...st.own.map(() => "Own")]); finish(); });
     const els = {};
     const refresh = () => {
       const n = all().length;
@@ -76,88 +85,112 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       btn.setAttribute("aria-disabled", String(n < MIN));
       const list = all();
       said.replaceChildren(...(list.length ? ["You picked ", ...list.flatMap((v, i) => [h("b", null, v), i < list.length - 2 ? ", " : i === list.length - 2 ? " and " : ""]), "."] : []));
+      drawOwn();
     };
-    const full = () => { note.textContent = "Five is the most. Tap one to swap it out."; };
+    const full = () => { note.textContent = "Five is the most. Tap one to change it."; };
     const tap = (name) => {
-      if (st.picked.includes(name)) st.picked = st.picked.filter((x) => x !== name);
-      else if (all().length >= MAX) return full();
-      else st.picked.push(name);
-      note.textContent = ""; refresh();
+      note.textContent = "";
+      if (!st.picked.includes(name) && all().length >= MAX) return full();
+      askWhere(name, refresh);
     };
-    const ownPills = h("div.pills"), ownWrap = h("div");
-    const drawOwn = () => ownPills.replaceChildren(
-      ...st.own.map((v) => h("button.pill", { "aria-pressed": "true", "aria-label": `${v}, tap to remove`, onclick: () => { st.own = st.own.filter((x) => x !== v); drawOwn(); refresh(); } }, v)),
-      h("button.plus", { "aria-label": "Make your own pillar", onclick: () => {
-        if (all().length >= MAX) return full();
-        ownWrap.replaceChildren(ownField("Name it", 24, (v) => { if (!all().some((x) => x.toLowerCase() === v.toLowerCase())) st.own.push(v); ownWrap.replaceChildren(); drawOwn(); refresh(); }));
-      } }, "+"));
-    drawOwn();
-    const groups = GROUPS.map(([g, names]) => h("div.pick-group.rise", null, h("span.pick-head", null, g),
-      h("div.pills", null, names.map((n) => (els[n] = h("button.pill", { onclick: () => tap(n) }, n))))));
+    const pills = h("div.pills.pick-pills");
+    const ownWrap = h("div");
+    const drawOwn = () => {
+      pills.querySelectorAll(".own, .plus").forEach((el) => el.remove());
+      pills.append(
+        ...st.own.map((v) => h("button.pill.own", { "aria-pressed": "true", "aria-label": `${v}, your own pillar`, onclick: () => askOwn(v, refresh) }, v)),
+        h("button.plus", { "aria-label": "Make your own pillar", onclick: () => {
+          if (all().length >= MAX) return full();
+          ownWrap.replaceChildren(ownField("Name your own", 24, (v) => {
+            ownWrap.replaceChildren();
+            if (all().some((x) => x.toLowerCase() === v.toLowerCase())) return;
+            st.own.push(v); refresh(); askOwn(v, refresh);
+          }));
+        } }, "+"));
+    };
+    GROUPS.forEach(([, names]) => names.forEach((n) => pills.append(els[n] = h("button.pill", { onclick: () => tap(n) }, n))));
     refresh();
     show(top(step(ui ? [roundBtn("back", "Back", ui.back), ui.dots(), spacer()] : [spacer(), where(first ? "Getting started" : "Your pillars"), closeBtn()],
-      [h("h1.q.rise", { style: { fontSize: "22px" } }, "What matters to you right now?"), h("p.q2.rise", null, "Pick 3 to 5. You can change them any time."),
-        ...groups, h("div.pick-group.rise", null, h("span.pick-head", null, "Your own"), ownPills, ownWrap)],
+      [h("h1.q.rise", null, "What matters to you?"),
+        h("p.q2.rise", null, "These are your ", h("b", null, "pillars"), ", the parts of life you want to make time for. Pick 3 to 5."),
+        h("div.rise.pick-wrap", null, pills, ownWrap),
+        h("p.pick-hint.rise", null, "Tap one and say where you're at with it.")],
       [note, said, btn, LIFELINE()])));
   }
 
-  // ---------- Step 2: one short screen per pillar ----------
-  function mindset() {
-    const list = all();
-    if (st.i >= list.length) return finish();
-    const p = list[st.i], last = st.i === list.length - 1;
-    st.at = "mindset_" + (st.own.includes(p) ? "own" : p);
-    const back = roundBtn("back", "Back", () => { if (st.i === 0) pillars(); else { st.i--; mindset(); } });
-    const head = ui ? [back, ui.dots(), spacer()] : [back, where(`${p} · ${st.i + 1} of ${list.length}`), closeBtn()];
-    const label = last ? (ui ? "Next" : first ? "Make my deck" : "Save") : "Next";
+  // ---------- The sheet: where you're at with one pillar ----------
+  function askWhere(p, after) {
+    st.at = "mindset_" + p;
+    const had = st.picked.includes(p);
+    const picked = (st.ms[p] || []).slice();
+    let kind = st.kind[p] || null;
+    openSheet((panel, close) => {
+      const note = h("p.note", { "aria-live": "polite" });
+      const done = mainBtn("Done", picked.length > 0, () => close("done"));
+      const rows = [];
+      const refresh = () => {
+        rows.forEach(([el, key]) => { const on = picked.includes(key); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && picked.length >= 2); });
+        done.setAttribute("aria-disabled", String(!picked.length));
+      };
+      const tapRow = (key) => {
+        if (picked.includes(key)) picked.splice(picked.indexOf(key), 1);
+        else if (picked.length >= 2) { note.textContent = "Two is plenty. Tap one to change it."; return; }
+        else picked.push(key);
+        note.textContent = ""; refresh();
+      };
+      const rowsEl = h("div.mrows", null, MINDSETS[p].map(([shown, key]) => { const el = h("button.mrow", { onclick: () => tapRow(key) }, shown); rows.push([el, key]); return el; }));
+      let kindEl = null;
+      if (p === "Move") {
+        const kp = h("div.pills"), addWrap = h("div");
+        const draw = () => kp.replaceChildren(
+          ...st.kinds.map((k) => h("button.pill", { "aria-pressed": String(kind === k), onclick: () => { kind = kind === k ? null : k; draw(); } }, k)),
+          h("button.plus", { "aria-label": "Add your own kind", onclick: () => addWrap.replaceChildren(ownField("e.g. Climbing", 24, (v) => {
+            if (!st.kinds.some((k) => k.toLowerCase() === v.toLowerCase())) st.kinds.push(v);
+            kind = st.kinds.find((k) => k.toLowerCase() === v.toLowerCase()); addWrap.replaceChildren(); draw();
+          })) }, "+"));
+        draw();
+        kindEl = h("div.pick-group", null, h("span.pick-head", null, "What kind? (optional)"), kp, addWrap);
+      }
+      refresh();
+      panel.append(
+        h("div.col", { style: { gap: "4px" } }, h("span.pick-eyebrow", null, p), h("h2", null, `Where are you at with ${ASK[p]}?`),
+          h("p.sub", null, `${DESC[p]}. Pick one or two, so your cards fit.`)),
+        ...[rowsEl, kindEl, note, done,
+          had ? h("button.btn-quiet", { onclick: () => { picked.length = 0; close("remove"); } }, "Not this one") : null].filter(Boolean));
+    }, { label: `Where are you at with ${ASK[p]}`, onClose: (why) => {
+      st.at = "pillars";
+      if (picked.length) {
+        st.ms[p] = picked.slice();
+        if (p === "Move") st.kind[p] = kind;
+        if (!st.picked.includes(p)) st.picked.push(p);
+        log("pick_mindset", { p, m: picked.slice(), kind: p === "Move" ? (kind ? (MOVE_KINDS.includes(kind) ? kind : "Own") : null) : undefined });
+      } else {
+        st.picked = st.picked.filter((x) => x !== p);
+        delete st.ms[p];
+        if (why === "remove") log("pick_remove", p);
+      }
+      after();
+    } });
+  }
 
-    if (st.own.includes(p)) {
-      // Their own pillar: no cards for it yet, so just room to write something, if they want to.
+  // Their own pillar: no cards for it yet, so just room to write something, if they want to.
+  function askOwn(p, after) {
+    let keep = true;
+    openSheet((panel, close) => {
       const ta = h("textarea.pick-text", { rows: "3", maxlength: "160", placeholder: "Write something (optional)", "aria-label": `Where you're at with ${p}` });
       ta.value = st.other[p] || "";
       ta.addEventListener("input", () => (st.other[p] = ta.value));
-      show(top(step(head, [h("h1.q.rise", { style: { fontSize: "22px" } }, `Where are you at with ${p.toLowerCase()} right now?`), h("div.rise", null, ta)],
-        [mainBtn(label, true, () => { log("pick_mindset", { p: "Own", wrote: !!(st.other[p] || "").trim() }); st.i++; mindset(); }), LIFELINE()])));
-      return;
-    }
-
-    const picked = st.ms[p] || (st.ms[p] = []);
-    const note = h("p.note", { "aria-live": "polite" });
-    const btn = mainBtn(label, picked.length > 0, () => {
-      log("pick_mindset", { p, m: picked.slice(), kind: p === "Move" ? (st.kind[p] ? (MOVE_KINDS.includes(st.kind[p]) ? st.kind[p] : "Own") : null) : undefined });
-      st.i++; mindset();
-    });
-    const rows = [];
-    const refresh = () => {
-      rows.forEach(([el, key]) => { const on = picked.includes(key); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && picked.length >= 2); });
-      btn.setAttribute("aria-disabled", String(!picked.length));
-    };
-    const tap = (key) => {
-      if (picked.includes(key)) picked.splice(picked.indexOf(key), 1);
-      else if (picked.length >= 2) { note.textContent = "Two is plenty. Tap one to change it."; return; }
-      else picked.push(key);
-      note.textContent = "";
-      refresh();
-    };
-    const rowsEl = h("div.mrows", null, MINDSETS[p].map(([shown, key]) => { const el = h("button.mrow", { onclick: () => tap(key) }, shown); rows.push([el, key]); return el; }));
-    refresh();
-
-    let kind = null;
-    if (p === "Move") {
-      const pills = h("div.pills"), addWrap = h("div");
-      const draw = () => pills.replaceChildren(
-        ...st.kinds.map((k) => h("button.pill", { "aria-pressed": String(st.kind[p] === k), onclick: () => { st.kind[p] = st.kind[p] === k ? null : k; draw(); } }, k)),
-        h("button.plus", { "aria-label": "Add your own kind", onclick: () => addWrap.replaceChildren(ownField("e.g. Climbing", 24, (v) => {
-          if (!st.kinds.some((k) => k.toLowerCase() === v.toLowerCase())) st.kinds.push(v);
-          st.kind[p] = st.kinds.find((k) => k.toLowerCase() === v.toLowerCase()); addWrap.replaceChildren(); draw();
-        })) }, "+"));
-      draw();
-      kind = h("div.pick-group.rise", null, h("span.pick-head", null, "What kind? (optional)"), pills, addWrap);
-    }
-    show(top(step(head,
-      [h("h1.q.rise", { style: { fontSize: "22px" } }, `Where are you at with ${ASK[p]} right now?`), h("p.q2.rise", null, "Pick one or two."),
-        h("div.rise", null, rowsEl), kind, h("div.rise", null, note)],
-      [btn, LIFELINE()])));
+      panel.append(
+        h("div.col", { style: { gap: "4px" } }, h("span.pick-eyebrow", null, p), h("h2", null, `Where are you at with ${p.toLowerCase()}?`),
+          h("p.sub", null, "Your own pillar. Write a few words if you like.")),
+        ta,
+        mainBtn("Done", true, () => close("done")),
+        h("button.btn-quiet", { onclick: () => { keep = false; close("remove"); } }, "Not this one"));
+    }, { label: `Where you're at with ${p}`, onClose: () => {
+      if (!keep) { st.own = st.own.filter((x) => x !== p); delete st.other[p]; }
+      else log("pick_mindset", { p: "Own", wrote: !!(st.other[p] || "").trim() });
+      after();
+    } });
   }
 
   // ---------- Save ----------
@@ -175,7 +208,7 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
     // Getting started: show the deck that was just dealt, then on to the first draw.
     import("./deck.js").then((deck) => {
       const n = deck.deck().length;
-      const back = roundBtn("back", "Back", () => { st.i = Math.max(0, all().length - 1); mindset(); });
+      const back = roundBtn("back", "Back", () => pillars());
       show(step([back, where("Your deck"), spacer()],
         [h("div.mini-deck.rise", { "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("p.big-count.rise", null, `${n} cards`),
           h("p.q2.rise", null, "Dealt from what you picked. Change it any time in Settings."),

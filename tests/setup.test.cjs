@@ -39,10 +39,14 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const text = (p) => top(p).textContent();
   const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name + ".png") }); };
   const fresh = async (p) => { await p.goto(server.url); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(2000); };
+  // One screen (alex 2026-11-29): tap a pillar, pick where you're at in the sheet, Done.
+  const pickOne = async (p, n) => {
+    await top(p).locator("button.pill", { hasText: n }).first().click(); await p.waitForTimeout(600);
+    await p.locator(".sheet .mrow").first().click(); await p.locator(".sheet button", { hasText: "Done" }).click(); await p.waitForTimeout(600);
+  };
   const pickPillars = async (p) => {
-    for (const n of ["Friends", "Rest", "Work and study"]) await top(p).locator("button.pill", { hasText: n }).first().click();
+    for (const n of ["Friends", "Rest", "Work and study"]) await pickOne(p, n);
     await btn(p, "Next").click(); await p.waitForTimeout(450);
-    for (let i = 0; i < 3; i++) { await top(p).locator(".mrow").first().click(); await btn(p, "Next").click(); await p.waitForTimeout(450); }
   };
 
   // ---------------- A new person, all the way through ----------------
@@ -56,13 +60,26 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await shot(p, "1-welcome");
 
     await btn(p, "Let's set up your deck").click(); await p.waitForTimeout(450);
-    check(/What matters to you right now\?/.test(await text(p)), "then the pillars come first, before the account");
+    check(/What matters to you\?/.test(await text(p)), "then the pillars come first, before the account");
     check(!/Getting started/.test(await text(p)) && await top(p).locator(".setup-dots i.now").count() === 1 && await top(p).locator(".setup-dots i").count() === 4, "four dots in place of Getting started, on the first");
     await shot(p, "2-pillars");
     await top(p).locator('button[aria-label="Back"]').click(); await p.waitForTimeout(450);
     check(!!(await p.$("#acct .acct-screen:last-child.setup-welcome")), "Back on the pillars goes back to the welcome");
     await btn(p, "Let's set up your deck").click(); await p.waitForTimeout(450);
+    // The pillar screen says what a pillar is, and the question about each comes in a sheet straight away.
+    check(/These are your pillars/.test(await text(p)) && /Tap one and say where you're at with it\./.test(await text(p)), "the pillar screen says what a pillar is, and that a question comes with each");
+    await top(p).locator("button.pill", { hasText: "Rest" }).click(); await p.waitForTimeout(600);
+    check(/Where are you at with rest\?/.test(await p.textContent(".sheet")) && /Sleep, switching off and having energy/.test(await p.textContent(".sheet")), "tapping a pillar asks where they're at with it, with what it covers");
+    check(await p.locator(".sheet button", { hasText: "Done" }).getAttribute("aria-disabled") === "true", "Done waits for an answer");
+    await p.locator(".sheet-dim").click({ position: { x: 200, y: 40 } }); await p.waitForTimeout(600);
+    check(await top(p).locator('button.pill[aria-pressed="true"]').count() === 0, "closing it without an answer leaves the pillar unpicked");
+    await pickOne(p, "Rest");
+    check(await top(p).locator('button.pill[aria-pressed="true"]', { hasText: "Rest" }).count() === 1 && /Pick 2 more/.test(await text(p)), "with an answer the pillar is picked, and the button counts down");
+    await top(p).locator("button.pill", { hasText: "Rest" }).click(); await p.waitForTimeout(600);
+    await p.locator(".sheet button", { hasText: "Not this one" }).click(); await p.waitForTimeout(600);
+    check(await top(p).locator('button.pill[aria-pressed="true"]').count() === 0 && /Pick 3 more/.test(await text(p)), "Not this one takes it off again");
     await pickPillars(p);
+    check(await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")).pillars.every((x) => x.mindsets.length === 1)), "each pillar keeps where they're at");
 
     const e = await text(p);
     check(/Keep your days safe/.test(e) && !/Make an account so/.test(e) && !(await top(p).locator(".acct-sun").count()), "the email screen is just the title and the box");
@@ -117,6 +134,10 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     check(new RegExp(`${count} cards for Friends, Rest and Work and study\\.`).test(await text(p)), "it says how many cards, and for which pillars");
     check(await top(p).locator(".dr-card").count() === 18 && !(await top(p).locator(".dr-card .front, .dr-card .task").count()), "18 card backs, no faces");
     await p.waitForTimeout(1500); await shot(p, "7a-deck-dealing");
+    if (!SHOTS) {
+      await top(p).locator(".dr-holder").click(); await p.waitForTimeout(200);
+      check(await p.$eval("#acct .setup-deck .btn-main", (el) => getComputedStyle(el).opacity === "1"), "a tap skips to the end of the dealing");
+    }
     await p.waitForTimeout(4200); await shot(p, "7b-deck-ready");
     const dates = await top(p).locator(".dr-card .dr-date").allTextContents();
     check(/^Mon /.test(dates[11]) && /^Sun /.test(dates[17]), "the fan is this week, Monday to Sunday");
