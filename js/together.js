@@ -197,3 +197,32 @@ export function quietRow(k) {
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
   return el;
 }
+
+// ---------------- Cards that say "invite" ----------------
+// (alex 2026-11-29, thread "Make invite cards actually invite": "it has invite on it but i actually cant invite
+// someone?") While one of these cards is kept and still to do, a quiet row under it, "Send the invite ›", opens the
+// phone's own share sheet with a short message to edit and send to anyone (Messages, WhatsApp…), on Daydeck or not.
+// Nothing goes through Daydeck, and the words are never kept or logged. Date cards also offer Daydeck friends in
+// "When is it?" (shared dates); this is for everyone else. A new invite card goes in here.
+export const INVITE = {
+  25: "Want to come along? I'm doing something today and it'd be nicer with you.",
+  30: "Want to come over for food? Pick a day that suits you.",
+  32: "Want to do something this weekend?",
+  60: "Want to come over to my place? Pick a day that suits you.",
+  399: "Want to come over for something simple, like a pot-luck?",
+};
+export async function sendInvite(id) {
+  const text = INVITE[id]; if (!text) return;
+  const t = deck.tid(id);
+  if (navigator.share) {
+    try { await navigator.share({ text }); log("invite_card", { id: t, s: 1 }); } catch { log("invite_card", { id: t, s: 0 }); }
+    return;
+  }
+  try { await navigator.clipboard.writeText(text); friends.note("Copied. Paste it into a message."); } catch { friends.note(text); }
+  log("invite_card", { id: t, s: 1 });
+}
+export function inviteRow(id) {
+  if (!INVITE[id]) return null;
+  return h("button.pal-row.invite-row", { type: "button", onclick: () => sendInvite(id) },
+    friends.svg(18, [["path", { d: "M21 3 10 14" }], ["path", { d: "M21 3l-7 18-4-7-7-4z" }]]), h("b", null, "Send the invite ›"));
+}

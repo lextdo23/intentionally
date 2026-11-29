@@ -166,5 +166,25 @@ const SHOTS = process.env.SHOTS, OUT = __dirname + "/shots";
   check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await ctx.close();
 
+  // ---------------- A card that says "invite": "Send the invite ›" ----------------
+  ({ ctx, p, errors } = await setup());
+  await p.evaluate(() => { window.__shared = []; navigator.share = async (d) => { window.__shared.push(d); }; });
+  const inviteOn = async (card) => {
+    await dayState(p, 9, { card });
+    await p.reload(); await p.waitForTimeout(2600);
+    await p.evaluate(() => { window.__shared = []; navigator.share = async (d) => { window.__shared.push(d); }; document.querySelectorAll(".tip-layer,.sheet-host,.lu").forEach((e) => e.remove()); });
+    return p.$(".invite-row");
+  };
+  const inv = await inviteOn({ id: 25, hands: [[25, 572, 412]] });
+  check(!!inv && (await inv.textContent()) === "Send the invite ›", "an invite card to do: \"Send the invite ›\" under it");
+  await inv.click(); await p.waitForTimeout(300);
+  const shared = await p.evaluate(() => window.__shared);
+  check(shared.length === 1 && /come along/.test(shared[0].text) && !shared[0].url, "it opens the share sheet with a message and no link");
+  check(!(await inviteOn({ id: 25, hands: [[25, 572, 412]], done: true, how: 0 })), "gone once the card is done");
+  check(!(await inviteOn({ id: 12, hands: [[12, 572, 412]] })), "never on other cards");
+  check(!!(await inviteOn({ id: 32, hands: [[32, 572, 412]] })), "also on \"send the invite\" (a date card)");
+  check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+  await ctx.close();
+
   await b.close(); server.close(); done();
 })();

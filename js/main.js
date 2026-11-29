@@ -418,6 +418,8 @@ function render(moment) {
   // above "Add a photo". With no friends yet, a quiet "Same card as a friend some days?" row now and then instead.
   const palLine = c ? (together.homeLine(k, c.id) || (!ended ? together.quietRow(k) : null)) : null;
   palShown = palLook(k);
+  // A card that says "invite" (alex 2026-11-29): "Send the invite ›" under it while it's still to do (js/together.js).
+  const inviteEl = c && !did && !ended ? together.inviteRow(c.id) : null;
   // What the slot holds once the card is done; used as it lands, then again by the redraw.
   function doneSlot() {
     const pOK = photos.offerOK(k);
@@ -431,7 +433,7 @@ function render(moment) {
   // Once the day is ended, "Change today" sits in the same spot under the card (it used to sit below the middle and
   // pushed the card up).
   const changeBtn = bedtime ? h("button.btn-quiet", { onclick: changeToday }, "Change today") : null;
-  const slotEl = c && !ended ? h(`div.undo-slot${two ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, addPhoto || shareLink, did ? undoBtn() : null)
+  const slotEl = c && !ended ? h(`div.undo-slot${two ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, inviteEl, addPhoto || shareLink, did ? undoBtn() : null)
     : palLine || shareLink || changeBtn ? h(`div.undo-slot${shareLink && changeBtn ? ".two" : ""}`, null, palLine, shareLink, changeBtn) : null;
   // Cards that happen later wait in a stack behind today's card (js/stack.js, alex 2026-11-27); tapping one brings it
   // to the front. The space under the card ("Add a photo", "Not done yet") belongs to today's card only.
