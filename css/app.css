@@ -457,6 +457,51 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .mrow { min-height: 52px; padding: 8px 16px; border-radius: 16px; background: var(--fill2); text-align: left; font-size: 17px; transition: background .2s, color .2s, opacity .2s; }
 .mrow[aria-pressed="true"] { background: var(--ink); color: var(--on-sun); font-weight: 600; }
 .pick-text { width: 100%; padding: 12px 14px; border-radius: 12px; border: 0; background: var(--fill); font: inherit; font-size: 17px; color: var(--ink); resize: none; }
+/* One pillar screen (alex 2026-11-29): pills in the middle, a hint under them, the question in a sheet. */
+.pick-pills { justify-content: center; gap: 10px; }
+.pick-pills .pill { min-height: 46px; padding: 0 20px; font-size: 17px; }
+.pick-wrap { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.pick-hint { font-size: 15px; color: var(--dim); text-align: center; margin-top: 8px; }
+.pick-sheet-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 4px 8px 4px; }
+.pick-sheet-head .sub { text-wrap: balance; }
+.pick-two { font-size: 13px; color: var(--dim); margin-top: 6px; }
+.pick-note:empty { display: none; }
+/* The card that asks where you're at (alex 2026-11-29, style 2 "dealt from the glow"): a Daydeck card over a dark shade. */
+.pc-host { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.pc-shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .72); }
+.pc-glow { position: absolute; left: 50%; bottom: -260px; width: 760px; height: 520px; translate: -50% 0; border-radius: 50%; opacity: 0; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 165, 31, .55), rgba(255, 120, 20, .18) 55%, transparent 100%); filter: blur(10px); }
+.pc-stack { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); pointer-events: none; }
+.pc-stack > * { pointer-events: auto; }
+.pc-card { position: relative; width: 250px; height: 350px; flex-shrink: 0; perspective: 1400px; margin-bottom: 8px; }   /* the size of a real card in the morning hand, 5 by 7 */
+.pc-in { position: absolute; inset: 0; transform-style: preserve-3d; }
+.pc-face { position: absolute; inset: 0; border-radius: 16px; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.pc-back { background: var(--sun); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 20px 50px rgba(0, 0, 0, .6); }
+.pc-back::after { content: ""; position: absolute; left: 50%; top: 50%; width: 26%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(35.2% 35.2% at 64.8% 50%, var(--sun) 98%, transparent 100%), #141416; }
+.pc-front { transform: rotateY(180deg); background: linear-gradient(180deg, #1e1e21 0%, #151517 100%);
+  box-shadow: inset 0 0 0 1px rgba(239, 237, 233, .85), 0 24px 60px rgba(0, 0, 0, .65); padding: 20px 18px 16px; display: flex; flex-direction: column; }
+.pc-front .ctag { font-size: 12px; }
+.pc-corona { position: absolute; inset: -30px; border-radius: 40px; background: radial-gradient(closest-side, rgba(255, 165, 31, .32), transparent); filter: blur(18px);
+  opacity: 0; pointer-events: none; transition: opacity .9s ease; }
+.pc-card.lit .pc-corona { opacity: 1; }
+.pc-q { font-size: 22px; font-weight: 600; line-height: 1.25; margin: auto 0 10px; text-wrap: balance; }   /* the question sits like a card's words, in the middle */
+.pc-desc { font-size: 15px; color: var(--dim); margin: 0 0 auto; line-height: 1.4; text-wrap: pretty; }
+.pc-two { font-size: 12px; color: var(--faint); }
+.pc-two.said { font-size: 15px; font-weight: 600; color: var(--sun); line-height: 1.3; }
+.pc-opts { justify-content: center; gap: 10px; width: min(390px, 100%); }
+.pc-opts .pill { min-height: 46px; padding: 0 18px; font-size: 17px; }
+.pc-kind { width: min(340px, 100%); }
+.pc-done { width: 200px; opacity: 0; pointer-events: none; }
+.pc-done.shown { pointer-events: auto; }
+.pc-stack { overflow-y: auto; max-height: 100%; }
+/* The small deck above Next: one marigold back for each pillar answered. */
+.pick-deck { position: relative; width: 44px; height: 62px; align-self: center; margin-bottom: 4px; }
+.pick-deck:empty { visibility: hidden; }
+.pick-deck i { position: absolute; inset: 0; border-radius: 6px; background: var(--sun); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 6px rgba(0, 0, 0, .5); }
+.pick-deck i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(35.2% 35.2% at 64.8% 50%, var(--sun) 98%, transparent 100%), #141416; }
+@media (prefers-reduced-motion: reduce) { .pc-corona { transition: none; } }
 .mini-deck { position: relative; width: 120px; height: 178px; align-self: center; margin: 8px 0 16px; }
 .mini-deck i { position: absolute; inset: 0; border-radius: 14px; background: #c97f12; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 1px rgba(0, 0, 0, .25); }   /* a little deck of Daydeck slabs (new look) */
 .mini-deck i:nth-child(1) { transform: translate(6px, 6px); } .mini-deck i:nth-child(2) { transform: translate(3px, 3px); }
@@ -944,7 +989,28 @@ body:has(.sheet-host) .fr-toast { bottom: auto; top: calc(env(safe-area-inset-to
 @keyframes mo-ring-turn { to { transform: rotate(270deg); } }
 @media (prefers-reduced-motion: reduce) { .mo-tile.photo img.mo-wait, .mo-ring, .mo-ring-fill { transition: none; } .mo-ring.wait .mo-ring-fill { animation: none; } }
 /* A day photo in a feed runs wall to wall: edge to edge of the screen, no border or rounded corners (alex 2026-11-25). */
-.mo-photo { position: relative; flex-shrink: 0; }
+.mo-photo { position: relative; flex-shrink: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* no page zoom on a double-tap */
+/* Double-tap a friend's photo (alex 2026-11-30, option B without the eclipse): a big sun comes in where the finger was,
+   its rays light up marigold one by one, its middle fills with a small bounce, then it drifts up off the photo and fades.
+   No moon. Placed by bigSun() in moments.js (the middle of the photo if it has no point). */
+.mo-big-sun { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; z-index: 2; pointer-events: none; color: var(--ink);
+  filter: drop-shadow(0 2px 14px rgba(0, 0, 0, .35)); animation: big-life 1.5s cubic-bezier(.3, .7, .3, 1) both; }
+.mo-big-sun svg { width: 100%; height: 100%; overflow: visible; }
+.mo-big-sun .see-moon { display: none; }
+.mo-big-sun .see-core { fill: var(--sun); fill-opacity: 0; animation: big-core .4s cubic-bezier(.3, 1.6, .5, 1) .5s both; }
+.mo-big-sun .see-ray { animation: big-ray .3s ease-out both; }
+.mo-big-sun .see-ray:nth-of-type(1) { animation-delay: 120ms; }
+.mo-big-sun .see-ray:nth-of-type(2) { animation-delay: 160ms; }
+.mo-big-sun .see-ray:nth-of-type(3) { animation-delay: 200ms; }
+.mo-big-sun .see-ray:nth-of-type(4) { animation-delay: 240ms; }
+.mo-big-sun .see-ray:nth-of-type(5) { animation-delay: 280ms; }
+.mo-big-sun .see-ray:nth-of-type(6) { animation-delay: 320ms; }
+.mo-big-sun .see-ray:nth-of-type(7) { animation-delay: 360ms; }
+.mo-big-sun .see-ray:nth-of-type(8) { animation-delay: 400ms; }
+@keyframes big-life { 0% { opacity: 0; transform: translateY(6px) scale(.6) rotate(-8deg); } 16% { opacity: 1; transform: translateY(0) scale(1) rotate(0); } 62% { opacity: 1; transform: translateY(-6px) scale(1); } 100% { opacity: 0; transform: translateY(-70px) scale(.8); } }
+@keyframes big-ray { 0% { stroke: var(--ink); transform: scale(1); } 50% { transform: scale(1.4); } 100% { stroke: var(--sun); transform: scale(1); } }
+@keyframes big-core { 0% { stroke: var(--ink); fill-opacity: 0; transform: scale(.6); } 60% { stroke: var(--sun); fill-opacity: 1; transform: scale(1.2); } 100% { stroke: var(--sun); fill-opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .mo-big-sun { display: none; } }
 .mo-photo:not(:has(.week)) { margin: 0 calc(-1 * var(--edge)); }
 .mo-photo > .mo-tile.photo.big:not(.week) { border: 0; border-radius: 0; }
 /* Its card's words on the photo itself, at the top over a soft dark fade (alex 2026-11-26): one line with "…", tap to read
@@ -1429,8 +1495,14 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .home-card .st-dots.big i { width: 6px; height: 6px; border-width: 1px; }
 .home-card .card-foot.mid-foot { justify-content: center; }
 .home-card .did.quiet { background: none; color: var(--dim); }
-.when-date { width: 100%; min-height: 48px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(239, 237, 233, .18);
-  background: rgba(239, 237, 233, .06); color: var(--ink); font: inherit; font-size: 17px; color-scheme: dark; }
+/* iPhone draws a date box its own way (centred, its own height and corners, the date sometimes spilling over), so it's
+   reset to look like every other field: one line, the date on the left, the same height whether or not it's set. */
+.when-date { display: block; width: 100%; height: 48px; min-height: 48px; padding: 0 16px; margin: 0; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(239, 237, 233, .18);
+  background: rgba(239, 237, 233, .06); color: var(--ink); font: inherit; font-size: 17px; line-height: 46px; text-align: left; color-scheme: dark;
+  -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; overflow: hidden; }
+.when-date::-webkit-date-and-time-value { text-align: left; margin: 0; line-height: 46px; min-height: 46px; }
+.when-date::-webkit-datetime-edit { padding: 0; line-height: 46px; }
+.when-date:focus { outline: none; border-color: rgba(239, 237, 233, .45); }
 @media (prefers-reduced-motion: reduce) { .stack-top { transition: none; } }
 .stack { position: relative; }
 .stack-tops { position: relative; z-index: 0; }
@@ -1455,6 +1527,7 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .stack-top:active::after { background: #1d1d20; }
 /* What sits under a shared date in front ("With …", "Not this time") lies over the kept, empty space under today's
    card, so the pile still never moves up or down. */
+.stack-under { align-self: stretch; display: flex; flex-direction: column; align-items: center; }
 .home-mid > .stack:not(:last-child) > .stack-under { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; }
 @media (prefers-reduced-motion: reduce) { .stack-tops { animation: none; } }
 
@@ -1470,10 +1543,22 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .plan-with > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-with b { color: var(--ink); font-weight: 600; }
 .plan-with .pic { flex: none; }
+.plan-under { display: flex; flex-direction: column; align-items: center; width: 100%; }
+/* The note under the friends (alex 2026-11-30): lighter than the date box above it, a flat soft fill with no edge,
+   tied to the faces it's for; a soft thin edge only while typing (like the comment box). */
+.plan-note-in { width: 100%; min-height: 44px; margin-top: 8px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid transparent;
+  background: rgba(239, 237, 233, .06); color: var(--ink); font: inherit; font-size: 15px; }
+.plan-note-in::placeholder { color: var(--dim); }
+.plan-note-in:focus { outline: none; border-color: rgba(239, 237, 233, .22); }
+.plan-invite ~ .btn-main, .plan-note-in + .btn-main { margin-top: 8px; }
+.plan-note { max-width: calc(100% - 2 * var(--edge, 20px)); min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--ink); font-family: inherit; font-size: 15px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-note-full { margin: 0; font-size: 17px; color: var(--ink); }
+.plan-note-in[hidden] { display: none; }
 .plan-no { margin-top: 4px; color: var(--dim); font-size: 17px; }
 /* "When is it?": the row of friends to invite. Room around each face so the ring and tick never get cut or touch the name. */
-.plan-invite h3 { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
-.plan-invite .sub { margin: 0; }
+.plan-invite h3 { margin: 8px 0 0; line-height: 1.2; font-size: 17px; font-weight: 600; }
+.plan-invite .sub { margin: 0; text-wrap: pretty; }
 .plan-ppl { display: flex; gap: 12px; overflow-x: auto; margin: 0 calc(-1 * var(--edge, 20px)); padding: 6px var(--edge, 20px) 4px; scrollbar-width: none; }
 .plan-ppl::-webkit-scrollbar { display: none; }
 .plan-face { background: none; border: 0; padding: 0; color: var(--ink2); font: inherit; font-size: 12px; min-height: 44px; }
@@ -1487,6 +1572,7 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
 .fr-plan-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .fr-plan-text { font-size: 15px; color: var(--ink2); }
 .fr-plan-text b { color: var(--ink); font-weight: 600; }
+.fr-plan-note { font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-plan-btns { display: flex; gap: 8px; flex: none; }
 
 /* ---------- Today's card through the morning (alex 2026-11-27, thread "Map the choppy morning flow") ---------- */
@@ -1539,6 +1625,9 @@ body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, 
 .pal-row { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 4px; max-width: 100%; white-space: nowrap; padding: 8px 14px; border-radius: 22px; background: rgba(239, 237, 233, .08); color: var(--ink); font-size: 15px; touch-action: pan-y; }
 .pal-row b { font-weight: 600; }
 .undo-slot:has(.pal-line), .undo-slot:has(.pal-row) { flex-direction: column; align-items: center; }
+/* "Send the invite" belongs to the card above it (alex 2026-11-30: "closer to the card than to the pill"). */
+.home-hold > .undo-slot:has(.invite-row) { margin-top: 0; }
+.undo-slot .invite-row { margin: 0; }
 /* Day 2's sheet: two card backs with two faces. */
 .pal-sheet { gap: 16px; text-align: center; }
 .pal-pair { position: relative; height: 118px; width: 170px; margin: 4px auto 0; }

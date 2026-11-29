@@ -233,6 +233,14 @@ function deckReady() {
   const el = h("div.acct-screen.setup-deck", { role: "group", "aria-label": `Your deck is ready. ${count} cards for ${names.join(", ")}.` },
     h("div.dr-holder", null, glow, stage), text, h("div.acct-bottom", null, go));
   requestAnimationFrame(() => play(cards, glow, text, go));
+  // A tap anywhere skips to the end of the dealing (alex 2026-11-29: setup felt long), so nobody has to wait for it.
+  el.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const running = el.getAnimations({ subtree: true }).filter((a) => a.playState === "running");
+    if (!running.length) return;
+    running.forEach((a) => a.finish());
+    tester.log("deck_skip");
+  });
   return el;
 }
 function play(cards, glow, text, go) {

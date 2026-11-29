@@ -42,16 +42,17 @@ export function load() {
 }
 
 // Your own card (drawn on day f) shared with these friends (usernames), on its date. Returns the plan, or null.
-export async function save(f, guests) {
+// note: the short note friends see (up to 60), or undefined to leave it as it is.
+export async function save(f, guests, note) {
   const d = store.get().days[f], c = d && d.card;
   if (!c || !c.when) return null;
   const { tid } = await import("./deck.js");
   const had = mineById(c.plan), fresh = guests.filter((u) => !(had && had.guests.some((g) => g.username === u)));
-  const r = await call("/a/f/plan", { id: c.plan || undefined, card: tid(c.id), day: c.when, made: f, guests });
+  const r = await call("/a/f/plan", { id: c.plan || undefined, card: tid(c.id), day: c.when, made: f, guests, note });
   if (!r.ok || !r.plan) return null;
   c.plan = r.plan.id; store.save();
   cache.mine = cache.mine.filter((p) => p.id !== r.plan.id).concat(r.plan); keep(); tell();
-  if (fresh.length) log("plan_invite", { id: tid(c.id), n: guests.length, f: had ? 1 : 0 });   // how many, never who
+  if (fresh.length) log("plan_invite", { id: tid(c.id), n: guests.length, f: had ? 1 : 0, t: r.plan.note ? 1 : 0 });   // how many, never who or the words
   return r.plan;
 }
 // Your card's date was taken away ("Not set yet"): calls it off for everyone invited.

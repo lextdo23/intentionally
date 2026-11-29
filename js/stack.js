@@ -142,7 +142,29 @@ function swap(pd, wrap) {
 // hasn't answered yet ("Waiting for Sam"), or for an invite, "Not this time". Nothing when it isn't shared.
 const nameList = (ps) => { const n = ps.map(friends.shown); return n.length <= 2 ? n.join(" and ") : `${n[0]}, ${n[1]} and ${n.length - 2} ${n.length === 3 ? "other" : "others"}`; };
 const bold = (ps) => h("b", null, nameList(ps));
+// The note a friend added to their invite (alex 2026-11-29, "so I can say what it is"), in quotes. Tapping it shows it
+// whole, with a quiet way to report it (typed words from someone else, like a comment).
+function noteEl(it) {
+  const n = it.guest && it.guest.note;
+  if (!n) return null;
+  return h("button.plan-note", { type: "button", onclick: (e) => { e.stopPropagation(); noteSheet(it); } }, `“${n}”`);
+}
+function noteSheet(it) {
+  const by = it.guest.by, who = friends.shown(by);
+  openSheet((panel, close) => {
+    panel.append(h("div.col", { style: { gap: "8px" } }, h("h2", null, `${it.label} · ${later.shortDate(it.when)}`),
+      h("p.plan-note-full", null, `“${it.guest.note}”`), h("p.sub", null, `A note from ${who}.`)),
+    h("button.btn-main", { onclick: () => close("done") }, "Done"),
+    h("button.btn-quiet", { onclick: () => { close("report"); friends.openReport({ plan: { id: it.guest.id, by } }); } }, "Report this invite"));
+  }, { label: "Their note" });
+}
 function under(it, redraw) {
+  const note = noteEl(it);
+  const body = underLine(it, redraw);
+  if (!note) return body;
+  return h("div.plan-under", null, note, body || "");
+}
+function underLine(it, redraw) {
   if (it.guest && it.ask) {
     return h("button.btn-quiet.plan-no", { type: "button", onclick: async (e) => { e.currentTarget.disabled = true; if (!(await plans.answer(it.guest.id, false))) friends.note("Couldn't reach Daydeck. Try again in a moment."); redraw(); } }, "Not this time");
   }
@@ -229,17 +251,20 @@ export function inviteSheet(f, done, from = "stack") {
     const d = friends.loaded(), nm = (u) => { const p = d && d.friends.find((x) => x.username === u); return p ? friends.shown(p) : u; };
     const btn = h("button.btn-main", { disabled: true, onclick: async () => {
       btn.disabled = true;
-      if (await plans.save(f, guests)) close("done");
+      if (await plans.save(f, guests, noteIn.value)) close("done");
       else { btn.disabled = false; friends.note("Couldn't send the invite. Check your connection and try again."); }
     } }, "Invite");
+    const oldNote = plan ? plan.note || "" : "";
     const fresh = () => {
       const add = guests.filter((u) => !before.includes(u)), gone = before.some((u) => !guests.includes(u));
-      btn.disabled = !add.length && !gone;
+      noteIn.hidden = !guests.length;
+      btn.disabled = !add.length && !gone && noteIn.value.trim() === oldNote;
       btn.textContent = add.length === 1 ? `Invite ${nm(add[0])}` : add.length > 1 ? `Invite ${add.length} friends` : "Save";
     };
+    const noteIn = noteField(oldNote, () => fresh());
     const row = friendRow(before, (list) => { guests = list; fresh(); }, { head: false });
     panel.append(h("div.col", { style: { gap: "4px" } }, h("h2", null, "Invite friends"),
-      h("p.sub", null, `${kd.l} · ${later.shortDate(c.when)}. They'll get an invite. It lands on their home if they say yes.`)), row || "", btn);
+      h("p.sub", null, `${kd.l} · ${later.shortDate(c.when)}. They'll get an invite. It lands on their home if they say yes.`)), row || "", noteIn, btn);
     fresh();
   }, { label: "Invite friends", onClose: () => done && done() });
 }
@@ -275,6 +300,16 @@ function friendRow(picked, onChange, { head = true } = {}) {
     h("p.sub", null, "They'll get an invite. It lands on their home if they say yes."), row);
 }
 
+// An optional note for the friends invited (alex 2026-11-29): what and where, since a card like "Come along" doesn't
+// say. Up to 60, kept with the plan; friends see it in quotes. Never in the notification.
+const NOTE_MAX = 60;
+function noteField(value, onInput) {
+  const input = h("input.plan-note-in", { type: "text", maxlength: String(NOTE_MAX), value: value || "", autocomplete: "off",
+    placeholder: "Add a note, like what and where", "aria-label": "A note for your friends" });
+  input.addEventListener("input", onInput);
+  return input;
+}
+
 // "When is it?" (alex 2026-11-27): just a date, from today up to 8 weeks ahead, or "Not set yet".
 export function whenSheet(f, done, from = "home", current = null) {
   const k = dayKey(), min = f > k ? f : k, max = addDays(f, later.AHEAD);
@@ -289,17 +324,20 @@ export function whenSheet(f, done, from = "home", current = null) {
       const nm = (u) => { const p = d && d.friends.find((x) => x.username === u); return p ? friends.shown(p) : u; };
       return fresh.length === 1 ? `Save and invite ${nm(fresh[0])}` : fresh.length > 1 ? `Save and invite ${fresh.length} friends` : "Save";
     };
-    const changed = () => guests.length !== before.length || guests.some((u) => !before.includes(u));
+    const oldNote = plan ? plan.note || "" : "";
+    const changed = () => guests.length !== before.length || guests.some((u) => !before.includes(u)) || (noteIn && noteIn.value.trim() !== oldNote);
     const save = h("button.btn-main", { disabled: !current, onclick: async () => {
       if (!input.value) return;
       later.setDate(f, input.value, from);
       const share = guests.length || (plan && (changed() || input.value !== plan.day));
       close("done");
-      if (share && !(await plans.save(f, guests))) friends.note("Couldn't send the invite. Check your connection and try again from Change the date.");
+      if (share && !(await plans.save(f, guests, noteIn ? noteIn.value : undefined))) friends.note("Couldn't send the invite. Check your connection and try again from Change the date.");
     } }, "Save");
-    const fresh = () => { save.disabled = !input.value || input.value < min || input.value > max || (input.value === current && !changed()); save.textContent = label(); };
+    let noteIn = null;
+    const fresh = () => { if (noteIn) noteIn.hidden = !guests.length; save.disabled = !input.value || input.value < min || input.value > max || (input.value === current && !changed()); save.textContent = label(); };
     input.addEventListener("input", fresh);
     const row = kd && kd.k === "date" ? friendRow(before, (list) => { guests = list; fresh(); }) : null;
+    if (row) { noteIn = noteField(oldNote, () => fresh()); noteIn.hidden = !guests.length; row.append(noteIn); }
     panel.append(h("div.col", { style: { gap: "4px" } }, h("h2", null, "When is it?"),
       h("p.sub", null, kd ? `${kd.l} shows behind today's card until then, and on the day you can add a photo.` : "It shows behind today's card until then.")),
       input, row || "", save,

@@ -118,6 +118,30 @@ function phone(n) {
   check(w && w.title === "Mia moved Date night to Sun 6 Dec", `those invited hear the new date: "${w && w.title}"`);
   check((await ana.get("/a/f/plans")).invited.length === 1, "someone added later gets their own invite");
 
+  // ---- A note on the invite (alex 2026-11-29) ----
+  const before = pings.length;
+  r = await mia.post("/a/f/plan", { id, card: 88, day: "2026-12-06", made: "2026-11-25", guests: ["josh_r", "ana"], note: "  Pottery at 6,\n Newtown  " + "x".repeat(80) });
+  check(r.ok && r.plan.note.length <= 60 && r.plan.note.startsWith("Pottery at 6, Newtown"), `the note is tidied and kept to 60: "${r.plan.note}"`);
+  let ji = (await josh.get("/a/f/plans")).invited[0];
+  check(ji && ji.note === r.plan.note, "those invited see the note");
+  await tick();
+  check(pings.length === before, "adding a note tells nobody");
+  check(!pings.some((q) => /Pottery/.test(JSON.stringify(q.url === jp.sub.endpoint ? jp.open(q.body) : ""))), "the note never goes in a notification");
+  r = await mia.post("/a/f/plan", { id, card: 88, day: "2026-12-06", made: "2026-11-25", guests: ["josh_r", "ana"] });
+  check(r.ok && r.plan.note.startsWith("Pottery"), "leaving the note out keeps it");
+  r = await ana.post("/a/f/report", { plan: id, why: "hurtful", note: "" });
+  check(r.ok, "a friend can report an invite's note");
+  const rep = book.rows("SELECT * FROM reports").pop();
+  check(rep && /Pottery/.test(rep.snap || "") && /88|Date night/.test(rep.snap || ""), "the report keeps a copy of the note");
+  check((await sam.post("/a/f/report", { plan: id, why: "hurtful" })).status === 404, "someone not invited can't report it");
+  const miaId = book.rows("SELECT owner FROM plans WHERE id = ?", id)[0].owner;
+  book.sql.exec("INSERT INTO paused (user, at) VALUES (?, ?)", miaId, clock);
+  ji = (await josh.get("/a/f/plans")).invited[0];
+  check(ji && ji.note === "", "a paused account's notes are hidden");
+  book.sql.exec("DELETE FROM paused WHERE user = ?", miaId);
+  r = await mia.post("/a/f/plan", { id, card: 88, day: "2026-12-06", made: "2026-11-25", guests: ["josh_r", "ana"], note: "" });
+  check(r.ok && r.plan.note === "", "the note can be cleared");
+
   // ---- Leaving after I'm in ----
   clock += 2 * HOUR;
   await josh.post("/a/f/plan/drop", { id });

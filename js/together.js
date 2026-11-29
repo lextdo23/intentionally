@@ -197,3 +197,51 @@ export function quietRow(k) {
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
   return el;
 }
+
+// ---------------- Cards that say "invite" ----------------
+// (alex 2026-11-29, thread "Make invite cards actually invite": "it has invite on it but i actually cant invite
+// someone?", then "i can't [invite] people in daydeck either") While one of these cards is today's card and still to
+// do, a quiet row under it, "Send the invite ›". With friends on Daydeck it opens a small sheet: "Invite friends on
+// Daydeck" (the shared-date sheet: pick the day, today included, and tick friends; js/stack.js whenSheet, js/plans.js)
+// or "Send a message". With none, it goes straight to the phone's own share sheet with a short message to edit and
+// send to anyone (no Daydeck link; nothing goes through Daydeck; the words are never kept or logged). All five are
+// set-a-date cards (LATER in js/later.js, PLAN_CARDS in push/friends.js). A new invite card goes in all three.
+export const INVITE = {
+  25: "Want to come along? I'm doing something today and it'd be nicer with you.",
+  30: "Want to come over for food? Pick a day that suits you.",
+  32: "Want to do something this weekend?",
+  60: "Want to come over to my place? Pick a day that suits you.",
+  399: "Want to come over for something simple, like a pot-luck?",
+};
+export async function sendInvite(id) {
+  const text = INVITE[id]; if (!text) return;
+  const t = deck.tid(id);
+  if (navigator.share) {
+    try { await navigator.share({ text }); log("invite_card", { id: t, s: 1 }); } catch { log("invite_card", { id: t, s: 0 }); }
+    return;
+  }
+  try { await navigator.clipboard.writeText(text); friends.note("Copied. Paste it into a message."); } catch { friends.note(text); }
+  log("invite_card", { id: t, s: 1 });
+}
+// Friends on Daydeck: the shared-date sheet ("When is it?" with the row of faces), or, once a day is set, "Invite friends".
+async function onDaydeck(k, redraw) {
+  const c = (store.get().days[k] || {}).card; if (!c) return;
+  log("invite_card", { id: deck.tid(c.id), s: 2 });
+  const stack = await import("./stack.js");
+  if (c.when) stack.inviteSheet(k, redraw, "invite");
+  else stack.whenSheet(k, redraw, "invite", null);
+}
+export function openInvite(k, redraw) {
+  const c = (store.get().days[k] || {}).card; if (!c || !INVITE[c.id]) return;
+  if (!canUse()) return sendInvite(c.id);
+  openSheet((panel, close) => {
+    panel.append(h("div.col", { style: { gap: "4px" } }, h("h2", null, "Send the invite"), h("p.sub", null, "Ask friends on Daydeck, or anyone by message.")),
+      h("button.btn-main", { onclick: () => { close("done"); onDaydeck(k, redraw); } }, c.plan ? "Invite more friends on Daydeck" : "Invite friends on Daydeck"),
+      h("button.btn-soft", { onclick: () => { close("done"); sendInvite(c.id); } }, "Send a message"));
+  }, { label: "Send the invite" });
+}
+export function inviteRow(id, k, redraw) {
+  if (!INVITE[id]) return null;
+  return h("button.pal-row.invite-row", { type: "button", onclick: () => openInvite(k, redraw) },
+    friends.svg(18, [["path", { d: "M21 3 10 14" }], ["path", { d: "M21 3l-7 18-4-7-7-4z" }]]), h("b", null, "Send the invite ›"));
+}

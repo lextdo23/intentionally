@@ -25,7 +25,7 @@ export const LATER = {
   32: { k: "date", l: "Weekend plan" }, 563: { k: "date", l: "Weekend fun" }, 540: { k: "date", l: "Hobby class" },
   534: { k: "date", l: "Evening for fun" }, 523: { k: "date", l: "Careers chat" }, 482: { k: "date", l: "Holiday at home" },
   // More (alex 2026-11-27): existing cards that happen later, and new ones.
-  388: { k: "date", l: "Parkrun" }, 30: { k: "date", l: "Food at yours" }, 399: { k: "date", l: "Neighbours over" },
+  388: { k: "date", l: "Parkrun" }, 30: { k: "date", l: "Food at yours" }, 399: { k: "date", l: "Neighbours over" }, 25: { k: "date", l: "Come along" },
   6: { k: "date", l: "Hang out" }, 586: { k: "date", l: "Sunrise or sunset" },
   460: { k: "week", l: "Walk or jog", n: 3 }, 504: { k: "week", l: "Lunch walks", n: 3 }, 182: { k: "week", l: "Phone away", n: 7 },
   135: { k: "week", l: "New exercise", n: 1 }, 29: { k: "week", l: "Call an old friend", n: 1 }, 390: { k: "week", l: "Find a group", n: 1 },
