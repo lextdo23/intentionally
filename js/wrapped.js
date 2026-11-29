@@ -66,7 +66,8 @@ const FELT_ONE = { "Enjoyed it": "You enjoyed this one.", "Proud of myself": "Yo
 const goodFelt = (felt) => (felt || []).find((f) => FELT_ONE[f]);
 
 // ---------------- the week, worked out ----------------
-export function build(w) {
+// replay: opened again from Your weeks, so the name and the thing we noticed are the ones it was given the first time.
+export function build(w, replay = false) {
   const st = store.get(), m0 = mem(), days = week(w), noted = days.filter((x) => x.m != null), ms = noted.map((x) => x.m);
   const n = noted.length, max = Math.max(...ms), min = Math.min(...ms);
   const hard = n > 0 && ms.filter((m) => m <= 2).length > n / 2;
@@ -83,7 +84,7 @@ export function build(w) {
     if (done.length) add("hard-card", "A hard week, and you did your card", `Most days felt heavy. You still did your card on ${dn(done[done.length - 1].k)}.`);
     add("heavy", "A heavy week", "You noted it anyway. Support is one tap away if you want it.", { heavy: true });
   } else {
-    if (!m0.n) add("first", "Your first week", done.length ? `${cap(num(n))} ${n === 1 ? "evening" : "evenings"}, ${num(done.length)} ${done.length === 1 ? "card" : "cards"}, and the first look at your patterns.` : `${cap(num(n))} ${n === 1 ? "evening" : "evenings"} noted, and the first look at your patterns.`);
+    if (!m0.n || (replay && m0.names[w] === "first")) add("first", "Your first week", done.length ? `${cap(num(n))} ${n === 1 ? "evening" : "evenings"}, ${num(done.length)} ${done.length === 1 ? "card" : "cards"}, and the first look at your patterns.` : `${cap(num(n))} ${n === 1 ? "evening" : "evenings"} noted, and the first look at your patterns.`);
     if (n <= 3) add("quiet", "A quiet week", `${cap(num(n))} ${n === 1 ? "evening" : "evenings"} noted. ${n === 1 ? "It's here." : n === 2 ? "Both are here." : `All ${num(n)} are here.`}`);
     if (n >= 4) {
       const a = avg(ms.slice(0, 3)), b = avg(ms.slice(-3));
@@ -112,7 +113,7 @@ export function build(w) {
     add("updown", "An up and down week", `Some ups and downs. ${and(hi)} ${hi.length > 1 ? "were the high points" : "was the high point"}.`);
   }
   const lastKey = m0.names[addDays(w, -7)];
-  D.name = names.find((x) => x.key !== lastKey) || names[0];
+  D.name = (replay && names.find((x) => x.key === m0.names[w])) || names.find((x) => x.key !== lastKey) || names[0];
 
   // 2 · guess your best day (lightest on a hard week, no game): needs 3 days and a day that stands out
   if (n >= 3 && max > min) D.best = { days: noted, top: D.light, rows: thatDay(D.light[0], days), hard };
@@ -120,7 +121,7 @@ export function build(w) {
   // 3 · something we noticed: one kind a week, never the same kind twice running
   const kinds = hard ? [gotEasier, rhythm, deckGrew, thenNow] : [pattern, gotEasier, thenNow, rhythm, deckGrew];
   const found = kinds.map((f) => f(D)).filter(Boolean), lastKind = m0.kinds[addDays(w, -7)];
-  D.find = found.find((f) => f.kind !== lastKind) || found[0] || null;
+  D.find = (replay && found.find((f) => f.kind === m0.kinds[w])) || found.find((f) => f.kind !== lastKind) || found[0] || null;
   D.usual = usualBed(days);
 
   // 4 · what works for you
@@ -304,18 +305,22 @@ function planSheet(rerender) {
 
 // ---------------- the screens ----------------
 let open = null;
+// opts.replay (alex 2026-11-29): a past week opened again from Your weeks, with the card it was given (its poster data).
+// Every screen plays again except "Shape next week" (that week has gone), and nothing is changed or counted as a first look.
 export function openWrapped(w, onClose, opts = {}) {
   if (open) return;
-  const D = build(w), m = mem();
-  const all = opts.only ? [["next", scrNext]] : [["name", scrName], D.best && ["best", scrBest], D.find && ["find", scrFind], D.works && ["works", scrWorks], ["next", scrNext], ["poster", scrPoster], ["share", scrShare]].filter(Boolean);
+  const R = opts.replay || null, D = build(w, !!R), m = mem();
+  const all = opts.only ? [["next", scrNext]] : [["name", scrName], D.best && ["best", scrBest], D.find && ["find", scrFind], D.works && ["works", scrWorks], !R && ["next", scrNext], ["poster", scrPoster], ["share", scrShare]].filter(Boolean);
   const host = h("div.wr", { role: "dialog", "aria-modal": "true", "aria-label": "Your week" }), stage = h("div.wr-stage");
   host.append(stage); document.body.append(host); document.body.classList.add("in-wrap");
   const fit = () => host.style.setProperty("--ws", String(Math.min(1, innerWidth / 430, innerHeight / 932)));
   fit(); addEventListener("resize", fit);
   let i = -1, cur = null, timer = null, reached = 0;
-  const ctx = { D, n: all.length, go: (j) => show(j), next: () => show(i + 1), close: () => finish(true), screens: all.map((x) => x[0]) };
+  const ctx = { D, P: R, replay: !!R, n: all.length, go: (j) => show(j), next: () => show(i + 1), close: () => finish(true), screens: all.map((x) => x[0]) };
   open = ctx;
-  if (!opts.only) log("wrap_open", { screens: all.map((x) => x[0]).join(",") });
+  const counted = !opts.only && !R;   // a replay is logged on its own, so the first-look numbers stay true
+  if (counted) log("wrap_open", { screens: all.map((x) => x[0]).join(",") });
+  if (R) log("wrap_replay", { screens: all.map((x) => x[0]).join(",") });
   function show(j) {
     if (j >= all.length) return finish(true);
     if (j < 0 || j === i) return;
@@ -327,13 +332,14 @@ export function openWrapped(w, onClose, opts = {}) {
     requestAnimationFrame(() => requestAnimationFrame(() => cur.el.classList.add("in")));
     if (old) { old.el.classList.remove("in"); old.el.classList.add("out"); setTimeout(() => old.el.remove(), 400); old.stop && old.stop(); }
     if (cur.auto) timer = { left: cur.auto, t0: Date.now(), id: setTimeout(() => show(i + 1), cur.auto) };
-    if (!opts.only) log("wrap_screen", all[j][0]);
-    if (all[j][0] === "poster") { m.seen[w] = 1; store.save(); notify.sync(); } // seen: no Monday reminder
+    if (counted) log("wrap_screen", all[j][0]);
+    if (all[j][0] === "poster" && !R) { m.seen[w] = 1; store.save(); notify.sync(); } // seen: no Monday reminder
   }
   function clear() { if (timer) clearTimeout(timer.id); timer = null; }
   function finish(done) {
     clear(); removeEventListener("resize", fit); cur && cur.stop && cur.stop();
-    if (!opts.only) log(done && all[i][0] === "share" ? "wrap_done" : "wrap_quit", all[i] ? all[i][0] : "");
+    if (counted) log(done && all[i][0] === "share" ? "wrap_done" : "wrap_quit", all[i] ? all[i][0] : "");
+    if (R) log("wrap_replay_end", all[i] ? all[i][0] : "");
     host.classList.add("closing"); setTimeout(() => host.remove(), reduceMotion() ? 0 : 350);
     document.body.classList.remove("in-wrap"); open = null;
     onClose && onClose();
@@ -446,7 +452,7 @@ function scrBest(ctx, j) {
     else if (g != null && best.includes(g)) { lab = "You knew it"; res = "right"; }
     else if (g != null && B.days[g].m >= m - 1) { lab = `So close. ${dn(B.days[g].k)} was right behind.`; res = "close"; }
     else if (g != null) res = "off";
-    if (!B.hard) log("wrap_guess", res);
+    if (!B.hard && !ctx.replay) log("wrap_guess", res);
     setTimeout(() => {
       el.classList.add("done");
       after.append(ab(".wr-lab.wr-aft", "left:24px;top:136px;--d:.1s", lab), teaser(ctx, j, 2) || "");
@@ -753,13 +759,16 @@ function posterView(P, moods, pics) {
 // 6 · the card, full screen (alex 2026-11-23): the week's picture fills the phone, drawn to the screen's shape. Tap for
 // the next slide, where it's shared. Moods always show here; the share slide has the switches.
 function scrPoster(ctx, j) {
-  const D = ctx.D, P = posterData(D), m = mem();
-  // Every week's card is kept (newest first) the moment it's shown; Done needs no "save" step.
-  m.weeks = [P].concat(m.weeks.filter((x) => x.w !== P.w)).slice(0, 104);
-  m.names[D.w] = D.name.key; if (D.find) m.kinds[D.w] = D.find.kind;
-  if (!m.seen[D.w]) m.n = (m.n || 0) + 1;
-  store.save();
-  log("wrap_name", D.name.key);
+  const D = ctx.D, P = ctx.P || posterData(D), m = mem();
+  // Every week's card is kept (newest first) the moment it's shown; Done needs no "save" step. A replay shows the card
+  // that was kept and changes nothing.
+  if (!ctx.replay) {
+    m.weeks = [P].concat(m.weeks.filter((x) => x.w !== P.w)).slice(0, 104);
+    m.names[D.w] = D.name.key; if (D.find) m.kinds[D.w] = D.find.kind;
+    if (!m.seen[D.w]) m.n = (m.n || 0) + 1;
+    store.save();
+    log("wrap_name", D.name.key);
+  }
   const el = h("section.wr-scr.wr-full6");
   const v = posterCanvas(P, true, 1290, null, { h: 932, top: 124, bottom: 80 });
   v.className = "wr-pic6full"; v.setAttribute("role", "img"); v.setAttribute("aria-label", `${P.name}, ${P.dates}`);
@@ -770,7 +779,7 @@ function scrPoster(ctx, j) {
 // Done (alex 2026-11-23). The photos switch is always there; with no photos that week it's off and greyed, and says so.
 // Share to profile only once Friends is open and there's an account: it puts the week's card on your profile.
 function scrShare(ctx, j) {
-  const P = posterData(ctx.D);
+  const P = ctx.P || posterData(ctx.D);
   const el = h("section.wr-scr.wr-share");
   let moods = true, withPics = false, pics = null, shared = false;
   // Photos on the shared card only if the person turns it on (alex 2026-11-18): they're private by default.
@@ -833,6 +842,8 @@ export function weeksSection() {
   return h("div.card.wr-weeks", { style: { gap: "12px" } }, h("h3", null, "Your weeks"),
     h("div.wr-weeks-row", null, list.map((P) => h("button.wr-week-thumb", { "aria-label": `${P.name}, ${P.dates}`, onclick: () => {
       log("wrap_week_open");
+      // The whole wrapped again (alex 2026-11-29), while the week's days are still on this phone; else just its card.
+      if (week(P.w).some((x) => x.m != null)) { openWrapped(P.w, null, { replay: P }); return; }
       openSheet((panel) => {
         const card = posterView(P, true);
         card.classList.add("in-sheet");
