@@ -582,7 +582,15 @@ else if (store.get().seen.note !== NEW_NOTE && !new URLSearchParams(location.sea
 else if (!viaLink) booted.then(() => setTimeout(() => notifCard.whenFree(() => render()), 300));
 // A friend's invite link (…/?add=…): kept until there's an account, then it waits in Friends as their request.
 { const add = new URLSearchParams(location.search).get("add");
-  if (add) { friends.noteInvite(add); levels.openInvited(); history.replaceState(null, "", location.pathname); }   // Friends opens straight away (alex 2026-11-25)
+  if (add) {
+    friends.noteInvite(add); levels.openInvited();   // Friends opens straight away (alex 2026-11-25)
+    // Safari on an iPhone has to add Daydeck to the Home Screen before setup, and the Home Screen copy has its own
+    // memory, so the link noted here would be lost. Instead the link stays in the address and the manifest goes
+    // (its start address would replace this one), so the Home Screen copy opens with the link and notes it itself.
+    // The apple-mobile-web-app tags in index.html still make it a full-screen app with the right icon and name.
+    if (notify.needsInstall()) { const m = document.querySelector('link[rel="manifest"]'); if (m) m.remove(); }
+    else history.replaceState(null, "", location.pathname);
+  }
   friends.useInvite().then((r) => { if (r && pill.friendsOn()) setTimeout(() => pill.go("friends"), 900); }); }
 // A tester invite link (…/?tester) opens the tester sheet once, then tidies the address.
 if (viaLink) { history.replaceState(null, "", location.pathname); booted.then(() => setTimeout(() => { tester.inviteSeen(); openTester(); }, 200)); }

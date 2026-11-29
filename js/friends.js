@@ -223,11 +223,16 @@ function sendPic() {
 const again = async () => { await load(); if (data && data.me.adult) { if (!moments.cachedFeed()) await moments.loadFeed(); if (account.user()) mine = await moments.loadOf(account.user().username); } if (fScreen && fScreen.isConnected) drawFriends(fScreen); redrawYou(); pages.forEach((p) => p.refresh && p.refresh()); };
 
 // An invite link someone opened (…/?add=…): kept until there's an account to use it with.
-export function noteInvite(t) { if (/^[A-Za-z0-9_-]{20,64}$/.test(t)) { local.join = t; keep(); } }
+// On an iPhone the Home Screen copy keeps the link in its address (main.js), so it comes back on every open: a link
+// already used is remembered and left alone, so a request someone said no to never comes back.
+export function noteInvite(t) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(t) || (local.usedJoin || []).includes(t)) return;
+  local.join = t; keep();
+}
 export async function useInvite() {
   if (!local.join || !account.signedIn()) return null;
   const r = await account.call("/a/f/join", { t: local.join });
-  if (r.ok || r.error === "old_invite") { delete local.join; keep(); }
+  if (r.ok || r.error === "old_invite") { local.usedJoin = [...(local.usedJoin || []), local.join].slice(-10); delete local.join; keep(); }
   if (r.ok) { log("friend", "join"); await load(); }
   return r.ok ? r : null;
 }
