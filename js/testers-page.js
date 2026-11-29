@@ -489,7 +489,7 @@ function drawAll(D) {
   const pStart = by("pick_start").filter((e) => e.val === "setup"), pDone = by("pick_done").filter((e) => e.val && e.val.first);
   const pQuit = {}; by("pick_quit").forEach((e) => { const k = String(e.val).startsWith("mindset_") ? "On a pillar's question" : "Choosing pillars"; pQuit[k] = (pQuit[k] || 0) + 1; });
   const pSecs = median(pDone.map((e) => e.val.secs).filter(Number.isFinite));
-  html += sec("How does setup go?", "Getting started: choosing 3 to 5 pillars, and where they're at with each in a small sheet (one screen since 29 Nov 2026). How many finish, where people stop, and how long it takes.",
+  html += sec("How does setup go?", "Getting started: choosing 3 to 5 pillars, and where they are with each on a card (one screen since 29 Nov 2026). How many finish, where people stop, and how long it takes.",
     pStart.length ? bars([["Started", 100], ["Chose their pillars", pct(new Set(by("pick_pillars").map((e) => e.code)).size, new Set(pStart.map((e) => e.code)).size)], ["Finished", pct(new Set(pDone.map((e) => e.code)).size, new Set(pStart.map((e) => e.code)).size)]], 100, "%") +
       `<p class="note">A usual setup took ${pSecs == null ? "–" : pSecs + " seconds"}. Stopped part way: ${Object.entries(pQuit).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "nobody"}. Changed pillars later in Settings: ${by("pick_done").filter((e) => e.val && !e.val.first).length} times.</p>`
     : `<p class="sub">Nobody has started yet.</p>`,

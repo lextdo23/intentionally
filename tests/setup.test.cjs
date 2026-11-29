@@ -39,10 +39,13 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const text = (p) => top(p).textContent();
   const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name + ".png") }); };
   const fresh = async (p) => { await p.goto(server.url); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(2000); };
-  // One screen (alex 2026-11-29): tap a pillar, pick where you're at in the sheet, Done.
+  // One screen (alex 2026-11-29): tap a pillar, its card is dealt up from the glow and turns over, pick where you're at, Done.
+  // The card sways while it waits, so clicks on it are forced.
+  const openCard = async (p, n) => { await top(p).locator("button.pill", { hasText: n }).first().click(); await p.waitForSelector(".pc-card.lit", { timeout: 5000 }); };
+  const shut = (p) => p.waitForSelector(".pc-host", { state: "detached", timeout: 5000 });
   const pickOne = async (p, n) => {
-    await top(p).locator("button.pill", { hasText: n }).first().click(); await p.waitForTimeout(600);
-    await p.locator(".sheet .mrow").first().click(); await p.locator(".sheet button", { hasText: "Done" }).click(); await p.waitForTimeout(600);
+    await openCard(p, n);
+    await p.locator(".pc-opt").first().click({ force: true }); await p.locator(".pc-host button", { hasText: "Done" }).click({ force: true }); await shut(p);
   };
   const pickPillars = async (p) => {
     for (const n of ["Friends", "Rest", "Work and study"]) await pickOne(p, n);
@@ -68,17 +71,21 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await btn(p, "Let's set up your deck").click(); await p.waitForTimeout(450);
     // The pillar screen says what a pillar is, and the question about each comes in a sheet straight away.
     check(/These are your pillars/.test(await text(p)) && /Tap one and say where you're at with it\./.test(await text(p)), "the pillar screen says what a pillar is, and that a question comes with each");
-    await top(p).locator("button.pill", { hasText: "Rest" }).click(); await p.waitForTimeout(600);
-    check(/Where are you at with rest\?/.test(await p.textContent(".sheet")) && /Sleep, switching off and having energy/.test(await p.textContent(".sheet")), "tapping a pillar asks where they're at with it, with what it covers");
-    check(!(await p.locator(".sheet .pick-done").evaluate((el) => el.classList.contains("shown"))), "Done waits for an answer");
+    await openCard(p, "Rest");
+    check(/Where are you at with rest\?/.test(await p.textContent(".pc-card")) && /Sleep, switching off and having energy/.test(await p.textContent(".pc-card")), "tapping a pillar deals a card asking where they're at with it, with what it covers");
+    check(!(await p.locator(".pc-done").evaluate((el) => el.classList.contains("shown"))), "Done waits for an answer");
+    check(await p.locator(".pick-deck i").count() === 0, "the small deck is empty before any answer");
+    await shot(p, "2b-pillar-card");
     check(await top(p).locator('button.pill[aria-pressed="true"]', { hasText: "Rest" }).count() === 1, "the pillar lights up while its question is open");
     check(!(await top(p).locator("button.plus").count()), "no way to make your own pillar (cards can't relate to it)");
-    await p.locator(".sheet-dim").click({ position: { x: 200, y: 40 } }); await p.waitForTimeout(600);
+    await p.locator(".pc-shade").click({ position: { x: 200, y: 20 }, force: true }); await shut(p);
     check(await top(p).locator('button.pill[aria-pressed="true"]').count() === 0, "closing it without an answer leaves the pillar unpicked");
     await pickOne(p, "Rest");
     check(await top(p).locator('button.pill[aria-pressed="true"]', { hasText: "Rest" }).count() === 1 && /Pick 2 more/.test(await text(p)), "with an answer the pillar is picked, and the button counts down");
-    await top(p).locator("button.pill", { hasText: "Rest" }).click(); await p.waitForTimeout(600);
-    await p.locator(".sheet button", { hasText: "Not this one" }).click(); await p.waitForTimeout(600);
+    check(await p.locator(".pick-deck i").count() === 1, "and its card lands in the small deck above Next");
+    await openCard(p, "Rest");
+    await p.locator(".pc-host button", { hasText: "Not this one" }).click({ force: true }); await shut(p);
+    check(await p.locator(".pick-deck i").count() === 0, "Not this one takes its card out of the deck");
     check(await top(p).locator('button.pill[aria-pressed="true"]').count() === 0 && /Pick 3 more/.test(await text(p)), "Not this one takes it off again");
     await pickPillars(p);
     check(await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")).pillars.every((x) => x.mindsets.length === 1)), "each pillar keeps where they're at");

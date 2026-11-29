@@ -2,9 +2,10 @@
 // Saved as  pillars: [{ name: "Friends", mindsets: ["I feel lonely"] }]  using the card bank's own names,
 // plus optional  kind: "Gym"  (Move),  own: true  (a pillar the person named),  note  (their own words, never sent).
 // The screens say things in plain first-person lines; MINDSETS maps each line to the card bank's name for it.
-import { h, LIFELINE } from "./util.js";
+import { h, LIFELINE, reduceMotion } from "./util.js";
 import * as store from "./store.js";
 import { roundBtn, openSheet } from "./ui.js";
+import { PILLAR_COL } from "./deck.js";
 import { log } from "./tester.js";
 import { show as showStep, close, step as makeStep, where, spacer, mainBtn, begin } from "./checkin.js";
 
@@ -76,9 +77,10 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
     st.at = "pillars";
     const note = h("p.note", { "aria-live": "polite" });
     const said = h("p.said", { "aria-live": "polite" });
+    const deckEl = h("div.pick-deck", { "aria-hidden": "true" });   // a small deck above Next, one card per pillar answered
     const btn = mainBtn("", false, () => { log("pick_pillars", [...st.picked, ...st.own.map(() => "Own")]); finish(); });
     const els = {};
-    const refresh = () => {
+    const refresh = (bump) => {
       const n = all().length;
       for (const [name, el] of Object.entries(els)) { const on = st.picked.includes(name); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && n >= MAX); }
       btn.textContent = n < MIN ? `Pick ${MIN - n} more` : "Next";
@@ -86,12 +88,16 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       const list = all();
       said.replaceChildren(...(list.length ? ["You picked ", ...list.flatMap((v, i) => [h("b", null, v), i < list.length - 2 ? ", " : i === list.length - 2 ? " and " : ""]), "."] : []));
       drawOwn();
+      const k = st.picked.length, mid = (k - 1) / 2;
+      deckEl.replaceChildren(...st.picked.map((_, i) => h("i", { style: { transform: `rotate(${(i - mid) * 7}deg) translateY(${Math.abs(i - mid) * 2}px)` } })));
+      const last = bump && deckEl.lastElementChild;   // the card that just landed settles into the deck
+      if (last) last.animate([{ scale: 1.12 }, { scale: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.3,1)" });
     };
     const full = () => { note.textContent = "Five is the most. Tap one to change it."; };
     const tap = (name) => {
       note.textContent = "";
       if (!st.picked.includes(name) && all().length >= MAX) return full();
-      askWhere(name, refresh, els[name]);
+      askWhere(name, refresh, els[name], deckEl);
     };
     const pills = h("div.pills.pick-pills");
     // Making your own pillar is gone (alex 2026-11-29: cards can't relate to it). One made before still shows, to keep or remove.
@@ -106,54 +112,107 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
         h("p.q2.rise", null, "These are your ", h("b", null, "pillars"), ", the parts of life you want to make time for. Pick 3 to 5."),
         h("div.rise.pick-wrap", null, pills),
         h("p.pick-hint.rise", null, "Tap one and say where you're at with it.")],
-      [note, said, btn, LIFELINE()])));
+      [deckEl, note, said, btn, LIFELINE()])));
   }
 
-  // ---------- The sheet: where you're at with one pillar ----------
-  function askWhere(p, after, pill) {
+  // ---------- The card: where you're at with one pillar (alex 2026-11-29, style 2 on the pillar card prototype,
+  // https://claude.ai/artifact/99NJvvr867DF4KVAjTCVy3) ----------
+  // Like the morning draw: warm light rises at the bottom, a marigold card slides up out of it in one smooth glide that
+  // settles level, and turns over to show the question on a Daydeck card face (fine white edge, warm light behind it).
+  // It sways gently while it waits, starting from where it landed so there's no jump. Done comes in once there's an
+  // answer; then the card turns back over and drops into the small deck above Next, which grows by one. Closing with no
+  // answer (tapping outside, or "Not this one") drops it back into the glow. Reduce motion: it just fades.
+  function askWhere(p, after, pill, deckEl) {
     st.at = "mindset_" + p;
     const had = st.picked.includes(p);
     const picked = (st.ms[p] || []).slice();
-    let kind = st.kind[p] || null;
+    let kind = st.kind[p] || null, busy = true, sway = null;
     if (pill) pill.setAttribute("aria-pressed", "true");   // the pillar lights up while its question is open
-    openSheet((panel, close) => {
-      panel.classList.add("pick-sheet");
-      const note = h("p.note.pick-note", { "aria-live": "polite" });
-      const done = mainBtn("Done", true, () => close("done"));
-      done.classList.add("pick-done");
-      const rows = [];
-      const refresh = () => {
-        rows.forEach(([el, key]) => { const on = picked.includes(key); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && picked.length >= 2); });
-        done.classList.toggle("shown", picked.length > 0);   // Done comes in once there's an answer, never a dead grey bar
-      };
-      const tapRow = (key) => {
-        if (picked.includes(key)) picked.splice(picked.indexOf(key), 1);
-        else if (picked.length >= 2) { note.textContent = "Two is plenty. Tap one to change it."; return; }
-        else picked.push(key);
-        note.textContent = ""; refresh();
-      };
-      const rowsEl = h("div.mrows", null, MINDSETS[p].map(([shown, key]) => { const el = h("button.mrow", { onclick: () => tapRow(key) }, shown); rows.push([el, key]); return el; }));
-      let kindEl = null;
-      if (p === "Move") {
-        const kp = h("div.pills"), addWrap = h("div");
-        const draw = () => kp.replaceChildren(
-          ...st.kinds.map((k) => h("button.pill", { "aria-pressed": String(kind === k), onclick: () => { kind = kind === k ? null : k; draw(); } }, k)),
-          h("button.plus", { "aria-label": "Add your own kind", onclick: () => addWrap.replaceChildren(ownField("e.g. Climbing", 24, (v) => {
-            if (!st.kinds.some((k) => k.toLowerCase() === v.toLowerCase())) st.kinds.push(v);
-            kind = st.kinds.find((k) => k.toLowerCase() === v.toLowerCase()); addWrap.replaceChildren(); draw();
-          })) }, "+"));
-        draw();
-        kindEl = h("div.pick-group", null, h("span.pick-head", null, "What kind? (optional)"), kp, addWrap);
+    const reduce = reduceMotion(), CARD = "cubic-bezier(.45,.05,.25,1)";
+    const anim = (el, kf, o) => el.animate(kf, { fill: "both", easing: "cubic-bezier(.32,.72,0,1)", ...o });
+
+    const note = h("p.note.pick-note", { "aria-live": "polite" });
+    const done = h("button.btn-main.pc-done", { onclick: () => finish(false) }, "Done");
+    const rows = [];
+    const refresh = () => {
+      rows.forEach(([el, key]) => { const on = picked.includes(key); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && picked.length >= 2); });
+      const show = picked.length > 0;
+      if (show !== done.classList.contains("shown")) {
+        done.classList.toggle("shown", show);
+        anim(done, show ? [{ opacity: 0, transform: "translateY(10px) scale(.96)" }, { opacity: 1, transform: "none" }] : [{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 300 });
       }
-      refresh();
-      panel.append(
-        h("div.pick-sheet-head", null, h("h2", null, `Where are you at with ${ASK[p]}?`),
-          h("p.sub", null, DESC[p] + "."), h("p.pick-two", null, "Pick one or two")),
-        ...[rowsEl, kindEl, note, done,
-          had ? h("button.btn-quiet", { onclick: () => { picked.length = 0; close("remove"); } }, "Not this one") : null].filter(Boolean));
-    }, { label: `Where are you at with ${ASK[p]}`, onClose: (why) => {
+    };
+    const tapRow = (key) => {
+      if (busy) return;
+      if (picked.includes(key)) picked.splice(picked.indexOf(key), 1);
+      else if (picked.length >= 2) { note.textContent = "Two is plenty. Tap one to change it."; return; }
+      else picked.push(key);
+      note.textContent = ""; refresh();
+    };
+    const opts = h("div.pc-opts", null, MINDSETS[p].map(([shown, key]) => {
+      const el = h("button.pc-opt", { onclick: () => tapRow(key) }, h("span", null, shown), h("span.pc-r", { "aria-hidden": "true" }));
+      rows.push([el, key]); return el;
+    }));
+    let kindEl = null;
+    if (p === "Move") {
+      const kp = h("div.pills"), addWrap = h("div");
+      const draw = () => kp.replaceChildren(
+        ...st.kinds.map((k) => h("button.pill", { "aria-pressed": String(kind === k), onclick: () => { kind = kind === k ? null : k; draw(); } }, k)),
+        h("button.plus", { "aria-label": "Add your own kind", onclick: () => addWrap.replaceChildren(ownField("e.g. Climbing", 24, (v) => {
+          if (!st.kinds.some((k) => k.toLowerCase() === v.toLowerCase())) st.kinds.push(v);
+          kind = st.kinds.find((k) => k.toLowerCase() === v.toLowerCase()); addWrap.replaceChildren(); draw();
+        })) }, "+"));
+      draw();
+      kindEl = h("div.pick-group.pc-kind", null, h("span.pick-head", null, "What kind? (optional)"), kp, addWrap);
+    }
+    const tint = PILLAR_COL[p] || "#a9b9d6";
+    const front = h("div.pc-face.pc-front", null,
+      h("div.ctag", null, h("i", { style: { background: tint } }), p),
+      h("h2.pc-q", null, `Where are you at with ${ASK[p]}?`),
+      h("p.pc-desc", null, DESC[p] + "."),
+      opts, h("p.pc-two", null, "Pick one or two"));
+    const back = h("div.pc-face.pc-back", { "aria-hidden": "true" });
+    const inner = h("div.pc-in", null, back, front);
+    const card = h("div.pc-card", null, h("div.pc-corona", { "aria-hidden": "true" }), inner);
+    const shade = h("div.pc-shade", { onclick: () => finish(false) });
+    const glow = h("div.pc-glow", { "aria-hidden": "true" });
+    const later = had ? h("button.btn-quiet.pc-later", { onclick: () => finish(true) }, "Not this one") : null;
+    const stack = h("div.pc-stack", null, card, ...[kindEl, note, done, later].filter(Boolean));
+    const host = h("div.pc-host", { role: "dialog", "aria-modal": "true", "aria-label": `Where are you at with ${ASK[p]}` }, shade, glow, stack);
+    document.body.append(host);
+    refresh();
+
+    // The sway starts level and still, where the card landed, and eases in.
+    const startSway = () => { if (reduce) return; sway = card.animate([
+      { transform: "rotate(0deg) translateY(0)", easing: "ease-in-out" },
+      { transform: "rotate(1.2deg) translateY(-3px)", offset: .25, easing: "ease-in-out" },
+      { transform: "rotate(0deg) translateY(0)", offset: .5, easing: "ease-in-out" },
+      { transform: "rotate(-1.2deg) translateY(-3px)", offset: .75, easing: "ease-in-out" },
+      { transform: "rotate(0deg) translateY(0)" }], { duration: 7000, iterations: Infinity, composite: "add" }); };
+
+    (async () => {
+      anim(shade, [{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 150 : 450 });
+      if (later) anim(later, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: reduce ? 0 : 900 });
+      if (kindEl) anim(kindEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: reduce ? 0 : 900 });
+      if (reduce) { inner.style.transform = "rotateY(180deg)"; await anim(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 }).finished; }
+      else {
+        anim(glow, [{ opacity: 0, transform: "translateY(120px)" }, { opacity: 1, transform: "none" }], { duration: 700 });
+        await anim(card, [{ transform: "translateY(110vh) rotate(8deg)" }, { transform: "translateY(0) rotate(0deg)" }], { duration: 820, easing: "cubic-bezier(.16,1,.3,1)" }).finished;
+        await anim(inner, [{ transform: "rotateY(0deg)" }, { transform: "rotateY(180deg)" }], { duration: 620, easing: CARD }).finished;
+        anim(glow, [{ opacity: 1 }, { opacity: .35 }], { duration: 900 });
+        card.getAnimations().forEach((a) => { if (a.commitStyles) a.commitStyles(); a.cancel(); });
+      }
+      card.classList.add("lit");
+      startSway(); busy = false;
+    })();
+
+    async function finish(remove) {
+      if (busy) return; busy = true;
+      if (remove) picked.length = 0;
+      const kept = picked.length > 0;
+      // Saved straight away, so the screen behind is right whatever happens to the animation.
       st.at = "pillars";
-      if (picked.length) {
+      if (kept) {
         st.ms[p] = picked.slice();
         if (p === "Move") st.kind[p] = kind;
         if (!st.picked.includes(p)) st.picked.push(p);
@@ -161,10 +220,25 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       } else {
         st.picked = st.picked.filter((x) => x !== p);
         delete st.ms[p];
-        if (why === "remove") log("pick_remove", p);
+        if (remove) log("pick_remove", p);
       }
-      after();
-    } });
+      sway && sway.cancel(); sway = null;
+      card.classList.remove("lit");
+      [done, later, kindEl, note].filter(Boolean).forEach((el) => anim(el, [{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 200 }));
+      if (reduce) await anim(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished;
+      else if (kept && deckEl) {
+        await anim(inner, [{ transform: "rotateY(180deg)" }, { transform: "rotateY(360deg)" }], { duration: 480, easing: CARD }).finished;
+        const c = card.getBoundingClientRect(), d = deckEl.getBoundingClientRect();
+        card.style.transformOrigin = "0 0";
+        await anim(card, [{ transform: "none" }, { transform: `translate(${d.left - c.left}px, ${d.top - c.top}px) scale(${d.width / c.width}, ${d.height / c.height}) rotate(4deg)` }],
+          { duration: 560, easing: "cubic-bezier(.5,0,.2,1)" }).finished;
+        card.style.visibility = "hidden";
+      } else await anim(card, [{ transform: "none" }, { transform: "translateY(110vh) rotate(6deg)" }], { duration: 500, easing: "cubic-bezier(.5,0,.75,0)" }).finished;
+      if (!reduce) anim(glow, [{ opacity: getComputedStyle(glow).opacity }, { opacity: 0, transform: "translateY(120px)" }], { duration: 450 });
+      after(kept && !reduce);
+      await anim(shade, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).finished;
+      host.remove();
+    }
   }
 
   // Their own pillar: no cards for it yet, so just room to write something, if they want to.
