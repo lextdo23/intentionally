@@ -166,5 +166,36 @@ const SHOTS = process.env.SHOTS, OUT = __dirname + "/shots";
   check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await ctx.close();
 
+  // ---------------- A card that says "invite": "Send the invite ›" ----------------
+  friendsList = [];
+  ({ ctx, p, errors } = await setup());
+  const inviteOn = async (card) => {
+    await dayState(p, 9, { card });
+    await p.reload(); await p.waitForTimeout(2600);
+    await p.evaluate(() => { window.__shared = []; navigator.share = async (d) => { window.__shared.push(d); }; document.querySelectorAll(".tip-layer,.sheet-host,.lu").forEach((e) => e.remove()); });
+    return p.$(".invite-row");
+  };
+  const inv = await inviteOn({ id: 25, hands: [[25, 572, 412]] });
+  check(!!inv && (await inv.textContent()) === "Send the invite ›", "an invite card to do: \"Send the invite ›\" under it");
+  await inv.click(); await p.waitForTimeout(300);
+  const shared = await p.evaluate(() => window.__shared);
+  check(shared.length === 1 && /come along/.test(shared[0].text) && !shared[0].url, "it opens the share sheet with a message and no link");
+  check(!(await inviteOn({ id: 25, hands: [[25, 572, 412]], done: true, how: 0 })), "gone once the card is done");
+  check(!(await inviteOn({ id: 12, hands: [[12, 572, 412]] })), "never on other cards");
+  check(!!(await inviteOn({ id: 32, hands: [[32, 572, 412]] })), "also on \"send the invite\" (a date card)");
+  // With a friend on Daydeck: a small sheet, "Invite friends on Daydeck" (the shared-date sheet) or "Send a message".
+  friendsList = [{ username: "sam", name: "Sam", pic: "frog" }];
+  await inviteOn({ id: 25, hands: [[25, 572, 412]] });
+  await p.evaluate(async () => { const friends = await import("./js/friends.js"); await friends.load(); });
+  await p.click(".invite-row"); await p.waitForTimeout(600);
+  const isheet = await p.evaluate(() => [...document.querySelectorAll(".sheet-host button")].map((b) => b.textContent));
+  check(isheet.includes("Invite friends on Daydeck") && isheet.includes("Send a message"), "with friends: Invite friends on Daydeck or Send a message");
+  await p.click("text=Invite friends on Daydeck"); await p.waitForTimeout(900);
+  const when = await p.evaluate(() => { const h = [...document.querySelectorAll(".sheet-host h2")].map((x) => x.textContent); return { h, faces: document.querySelectorAll(".sheet-host .fr-pick, .sheet-host [aria-pressed]").length, min: (document.querySelector(".when-date") || {}).min }; });
+  check(when.h.includes("When is it?") && when.faces > 0, "it opens the shared-date sheet with friends to tick");
+  check(when.min === k, "today can be picked");
+  check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+  await ctx.close();
+
   await b.close(); server.close(); done();
 })();

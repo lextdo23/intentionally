@@ -77,6 +77,8 @@ const SHAPE = {
   pal_offer: (v) => isObj(v) && isNum(v.id) && isInt(v.at, 0, 2), pal_keep: isNum, pal_done: isNum, pal_line: (v) => isInt(v, 1, 150),
   fbox_got: (v) => v == null, fbox_seen: (v) => v === 1, fbox_open: (v) => isObj(v) && isArr(v.s) && v.s.length <= 3 && v.s.every((x) => /^[a-z]{1,20}$/.test(x)),
   pal_sheet: (v) => ["seen", "invite", "username", "later"].includes(v), pal_row: (v) => ["seen", "tap", "away"].includes(v),
+  // "Send the invite" under a card that says invite (alex 2026-11-29): which card, and whether the share sheet was sent (1) or closed (0), or Invite friends on Daydeck was opened (2). Never the words.
+  invite_card: (v) => isObj(v) && isNum(v.id) && isInt(v.s, 0, 2),
   pymk_add: (v) => isObj(v) && isInt(v.m, 0, 1) && isInt(v.n, 0, 150), pymk_hide: (v) => isObj(v) && isInt(v.m, 0, 1) && isInt(v.n, 0, 150),
   share: (v) => isObj(v) && ["photo", "card", "own", "rest", "week"].includes(v.kind) && isInt(v.ago, 0, 4) && isInt(v.mood, 0, 1) && isInt(v.cap, 0, 1) && isInt(v.again, 0, 1) && ["pill", "home", "recap"].includes(v.from) && (v.card === undefined || isInt(v.card, 0, 1)) && (v.pos === undefined || ["t", "b", "o"].includes(v.pos)) && (v.crop === undefined || isInt(v.crop, 0, 1)) && (v.look === undefined || ["daydeck", "cherry", "mono", "matcha", "mushroom", "pals", "chrome"].includes(v.look)),
   report: (v) => isObj(v) && ["moment", "comment", "person"].includes(v.kind) && isInt(v.why, 0, 4), report_open: (v) => ["moment", "comment", "person"].includes(v),
@@ -549,7 +551,7 @@ function drawAll(D) {
         + (() => { const seen = who("pymk_seen"), adds = by("pymk_add"), hides = by("pymk_hide"), mk = (l) => l.filter((e) => e.val.m).length;
           return `<p class="note">People you may know: seen by ${seen} (${by("pymk_seen").filter((e) => e.val.m).length} times as just alex). Added from it: ${adds.length} (${mk(adds)} of them alex). Hidden with ×: ${hides.length} (${mk(hides)} of them alex).</p>`; })()
         + (() => { const n = (name, v) => by(name).filter((e) => v == null || e.val === v).length;
-          return `<p class="note">Day 2's "Add a friend" sheet: seen ${n("pal_sheet", "seen")}, Invite a friend ${n("pal_sheet", "invite")}, Add by username ${n("pal_sheet", "username")}, Not now ${n("pal_sheet", "later")}. The quiet row under the card: seen ${n("pal_row", "seen")} times, tapped ${n("pal_row", "tap")}, swiped away ${n("pal_row", "away")}.</p>`; })()
+          return `<p class="note">Day 2's "Add a friend" sheet: seen ${n("pal_sheet", "seen")}, Invite a friend ${n("pal_sheet", "invite")}, Add by username ${n("pal_sheet", "username")}, Not now ${n("pal_sheet", "later")}. The quiet row under the card: seen ${n("pal_row", "seen")} times, tapped ${n("pal_row", "tap")}, swiped away ${n("pal_row", "away")}. "Send the invite" under an invite card: message sent ${by("invite_card").filter((e) => e.val.s === 1).length}, closed ${by("invite_card").filter((e) => e.val.s === 0).length}, opened "Invite friends on Daydeck" ${by("invite_card").filter((e) => e.val.s === 2).length}.</p>`; })()
         + `<p class="note">Friend boxes (someone new came through a link and did their first card): arrived ${by("fbox_got").length}, opened ${by("fbox_open").length}, by ${who("fbox_open")} testers.</p>`
         : `<p class="sub">Nobody has opened Friends yet.</p>`,
       "lots of ticks but few requests means adding friends is too hard, or people aren't sure who to add. Blocks are worth a look if they climb."); }
