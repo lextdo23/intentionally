@@ -485,12 +485,12 @@ export function post(m, { onChange, onPerson } = {}) {
       Object.assign(m, r.moment); if (!same) drawSee(); onChange && onChange(m);
     });
   };
-  // Double-tap a friend's photo (alex 2026-11-29): the big eclipse plays on the photo and "I see you" is said, with the
-  // small sun's own eclipse at the same time. Once said, a double-tap just plays the big sun again; it never takes it
+  // Double-tap a friend's photo (alex 2026-11-29): a big sun comes in where the finger was and "I see you" is said, with
+  // the small sun's own eclipse at the same time. Once said, a double-tap just plays the big sun again; it never takes it
   // back (only the sun does). Nothing on your own moments, where the sun shows who said it.
-  const doubled = (wrap) => {
+  const doubled = (wrap, x, y) => {
     if (m.mine) return;
-    bigSun(wrap);
+    bigSun(wrap, x, y);
     if (!m.seen && !sending) { log("see_double", 1); toggle(); }
   };
   // The latest comment under the moment, in its own spot too. The comments sheet updates it as it loads and as you
@@ -523,7 +523,7 @@ export function post(m, { onChange, onPerson } = {}) {
 // tap again to fold it. Every big photo can be pinched to zoom, then springs back (zoom()).
 function photoPost(m, onDouble) {
   const wrap = h("div.mo-photo", null, tile(m, { big: true }));
-  if (onDouble) doubleTap(wrap, () => onDouble(wrap));
+  if (onDouble) doubleTap(wrap, (x, y) => onDouble(wrap, x, y));
   if (m.kind === "photo" && m.text) {
     // At the top, or the bottom if they chose it (alex 2026-11-27).
     const btn = stamp(m, m.pos, `${m.mine ? "Your" : friends.shown(m.by) + "'s"} card: ${m.text}`), words = btn.querySelector(".mo-stamp-text");
@@ -548,21 +548,23 @@ function doubleTap(wrap, fn) {
     if (multi) return;
     if (e.target.closest(".mo-stamp")) { last = null; return; }
     const t = e.timeStamp, x = e.clientX, y = e.clientY;
-    if (last && t - last.t < 300 && Math.hypot(x - last.x, y - last.y) < 30) { last = null; fn(); }
+    if (last && t - last.t < 300 && Math.hypot(x - last.x, y - last.y) < 30) { last = null; fn(x, y); }
     else last = { t, x, y };
   });
   wrap.addEventListener("pointercancel", () => { last = null; });
   wrap.addEventListener("dblclick", (e) => e.preventDefault());
 }
-// The big sun in the middle of a photo (alex 2026-11-29, option A on https://claude.ai/artifact/TG9798g4m11c9sc1xsgmJW):
-// the same eclipse as the small sun, bigger: the moon slides off to the left, the rays light up marigold one by one,
-// the middle fills; it holds for a moment, then fades. Only one at a time; nothing shows with reduce motion (the small
-// sun still turns marigold).
-function bigSun(wrap) {
+// The big sun where the finger was (alex 2026-11-30, option B on https://claude.ai/artifact/TG9798g4m11c9sc1xsgmJW,
+// without the eclipse: "just the sun coming in and its animation"): the sun comes in, its rays light up marigold one by
+// one, its middle fills with a small bounce, then it drifts up off the photo and fades. No moon. Only one at a time;
+// nothing shows with reduce motion (the small sun still turns marigold).
+function bigSun(wrap, x, y) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   wrap.querySelector(".mo-big-sun")?.remove();
   const el = h("div.mo-big-sun", { "aria-hidden": "true" }, sunIcon(false));
   el.querySelector("svg").setAttribute("stroke-width", "1.5");
+  const r = wrap.getBoundingClientRect();
+  if (x != null) Object.assign(el.style, { left: Math.min(r.width - 48, Math.max(48, x - r.left)) + "px", top: Math.min(r.height - 48, Math.max(48, y - r.top)) + "px" });
   wrap.append(el);
   el.addEventListener("animationend", (e) => { if (e.target === el) el.remove(); });
   setTimeout(() => el.remove(), 2000);
