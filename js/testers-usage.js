@@ -93,10 +93,18 @@ function dotFor(e) {
   if (e.name === "tab" && e.val === "friends") return ["fr", "Opened Friends"];
   return null;
 }
-function timeline(t, perDay, ev, V, today, h) {
+// Just today, every tester at once (alex 2026-11-30): one line each from 4am, in the grid's order, following the filter.
+function todayAll(order, flags, perDay, ev, V, today, h) {
+  const { esc } = h;
+  const rows = order.map((t) => { const one = timeline(t, perDay, ev, V, today, h, true); return `<div data-flags="${flags[t.code].join(" ")}">${one}</div>`; }).join("");
+  const ticks = [["4am", 0], ["8am", 16.7], ["12pm", 33.3], ["4pm", 50], ["8pm", 66.7], ["12am", 83.3]].map(([l, p]) => `<b style="left:${p}%">${l}</b>`).join("");
+  return `<div class="tl tl-all" hidden><h3>Today, hour by hour <button type="button" class="tl-x" aria-label="Close">×</button></h3>
+    <div class="tl-row tl-ticks"><span></span><div class="tl-line">${ticks}</div></div>${rows}<p class="note tl-say" aria-live="polite">Tap a dot to see what happened and when. Faint bars are when Daydeck was open.</p></div>`;
+}
+function timeline(t, perDay, ev, V, today, h, justRow) {
   const { esc, keyOf, dayDiff, startOf } = h;
   const mine = ev.filter((e) => e.code === t.code), vs = V.filter((v) => v.code === t.code);
-  const n = Math.min(14, Math.max(1, dayDiff(startOf(t), today) + 1)), [y, m, d] = today.split("-").map(Number);
+  const n = justRow ? 1 : Math.min(14, Math.max(1, dayDiff(startOf(t), today) + 1)), [y, m, d] = today.split("-").map(Number);
   const pos = (ms, k) => { const [yy, mm, dd] = k.split("-").map(Number); const from = new Date(yy, mm - 1, dd, 4).getTime(); return Math.max(0, Math.min(100, (ms - from) / 864e5 * 100)); };
   const time = (ms) => new Date(ms).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" });
   let rowsH = "";
@@ -107,10 +115,12 @@ function timeline(t, perDay, ev, V, today, h) {
     const seen = new Set(), dots = mine.filter((e) => keyOf(e.t) === k).map((e) => [e, dotFor(e)]).filter(([e, dt]) => {
       if (!dt) return false; const key = dt[0] + Math.round(e.t / 6e5); if (seen.has(key)) return false; seen.add(key); return true;   // one dot per kind per 10 minutes
     }).map(([e, [c, what]]) => `<i class="${c}" style="left:${pos(e.t, k)}%" data-say="${esc(`${t.code} · ${label} · ${time(e.t)} · ${what}`)}"></i>`).join("");
-    rowsH += `<div class="tl-row"><span>${esc(label)}</span><div class="tl-line">${bars}${dots}${(perDay[t.code] || {})[k] ? "" : `<em>Didn't open</em>`}</div></div>`;
+    rowsH += `<div class="tl-row${i ? " tl-past" : ""}"><span>${esc(justRow ? t.code : i ? label : "Today")}</span><div class="tl-line">${bars}${dots}${(perDay[t.code] || {})[k] ? "" : `<em>Didn't open</em>`}</div></div>`;
   }
+  if (justRow) return rowsH;
   const ticks = [["4am", 0], ["8am", 16.7], ["12pm", 33.3], ["4pm", 50], ["8pm", 66.7], ["12am", 83.3]].map(([l, p]) => `<b style="left:${p}%">${l}</b>`).join("");
   return `<div class="tl" data-code="${esc(t.code)}" hidden><h3>${esc(t.code)}, hour by hour <button type="button" class="tl-x" aria-label="Close">×</button></h3>
+    <div class="watch tl-span" role="group" aria-label="How far back"><button type="button" data-span="today" aria-pressed="false">Just today</button><button type="button" data-span="all" aria-pressed="true">Last 2 weeks</button></div>
     <div class="tl-row tl-ticks"><span></span><div class="tl-line">${ticks}</div></div>${rowsH}<p class="note tl-say" aria-live="polite">Tap a dot to see what happened and when. Faint bars are when Daydeck was open.</p></div>`;
 }
 // What to watch out for, worked out per tester over the last 7 days (alex 2026-11-30). Each: id, name, why it matters.
@@ -164,9 +174,9 @@ function gridSection(testers, order, perDay, dayAct, ev, V, today, h) {
   }).join("");
   const key = `<div class="gr-key"><ol>${LIGHTS.map(([id, name], i) => `<li><b class="day">${LIGHTS.map((_, j) => `<i class="${LIGHTS[j][0]}${i === j ? " on" : ""}"></i>`).join("")}</b>${esc(name)}</li>`).join("")}</ol>
     <p>Each day is a stack of six lights, top to bottom. A light is on when they did it. A ringed card light means they drew a card but didn't do it. An empty outline means they didn't open Daydeck.</p></div>`;
-  const lines = order.map((t) => timeline(t, perDay, ev, V, today, h)).join("");
-  return sec("Every tester's days", "One row per tester, one column per day for the last 4 weeks, today on the right. Tap a day to see what they did, or a tester's code to see their days hour by hour.",
-    chips + `<div class="grid-days"><div class="gr-names"><div class="gr-row gr-head"></div>${names}</div><div class="gr-scroll">${head}${rowsHtml}</div></div><p class="note gr-say" aria-live="polite">&nbsp;</p>` + key + lines,
+  const lines = todayAll(order, flags, perDay, ev, V, today, h) + order.map((t) => timeline(t, perDay, ev, V, today, h)).join("");
+  return sec("Every tester's days", "One row per tester, one column per day for the last 4 weeks, today on the right. Tap a day to see what they did, a tester's code to see their days hour by hour, or Just today for everyone's today.",
+    chips + `<button type="button" class="tl-today">Just today, hour by hour ›</button><div class="grid-days"><div class="gr-names"><div class="gr-row gr-head"></div>${names}</div><div class="gr-scroll">${head}${rowsHtml}</div></div><p class="note gr-say" aria-live="polite">&nbsp;</p>` + key + lines,
     "read across a row to see one person's habit: a gap in the same light day after day is the part they skip. Read down a column to see a day that went wrong for everyone (an update or a bug). The filters pick out who needs a look: someone gone quiet may need a nudge; someone skipping the card may be getting cards that don't fit.");
 }
 // Makes the grid's filter and squares respond to taps. Called after the page is drawn.
@@ -176,18 +186,23 @@ export function wireGrid(root) {
   root.querySelectorAll(".watch button").forEach((b) => (b.onclick = () => {
     const id = b.dataset.watch;
     root.querySelectorAll(".watch button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    box.querySelectorAll(".gr-row[data-flags]").forEach((r) => (r.hidden = !!id && !r.dataset.flags.split(" ").includes(id)));
+    root.querySelectorAll(".gr-row[data-flags], .tl-all [data-flags]").forEach((r) => (r.hidden = !!id && !r.dataset.flags.split(" ").includes(id)));
     const w = WATCH.find((x) => x[0] === id);
     why.textContent = w ? w[2] : "Tap one to see only the testers it's true for.";
   }));
   const openTl = (code) => {
-    root.querySelectorAll(".tl").forEach((x) => (x.hidden = x.dataset.code !== code));
-    const tl = [...root.querySelectorAll(".tl")].find((x) => x.dataset.code === code);
+    root.querySelectorAll(".tl").forEach((x) => (x.hidden = code === "*" ? !x.classList.contains("tl-all") : x.dataset.code !== code));
+    const tl = [...root.querySelectorAll(".tl")].find((x) => code === "*" ? x.classList.contains("tl-all") : x.dataset.code === code);
     if (tl) tl.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
   box.querySelectorAll("[data-tl]").forEach((n) => { n.onclick = () => openTl(n.dataset.tl); n.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTl(n.dataset.tl); } }; });
+  const todayBtn = root.querySelector(".tl-today"); if (todayBtn) todayBtn.onclick = () => openTl("*");
   root.querySelectorAll(".tl").forEach((tl) => {
     tl.querySelector(".tl-x").onclick = () => (tl.hidden = true);
+    tl.querySelectorAll("[data-span]").forEach((b) => (b.onclick = () => {
+      tl.querySelectorAll("[data-span]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      tl.querySelectorAll(".tl-past").forEach((r) => (r.hidden = b.dataset.span === "today"));
+    }));
     tl.addEventListener("click", (e) => { const d = e.target.closest("i[data-say]"); if (!d) return; tl.querySelectorAll("i.sel").forEach((x) => x.classList.remove("sel")); d.classList.add("sel"); tl.querySelector(".tl-say").textContent = d.dataset.say; });
   });
   box.addEventListener("click", (e) => { const c = e.target.closest("b[data-say]"); if (!c) return; box.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel")); c.classList.add("sel"); say.textContent = c.dataset.say; });

@@ -124,7 +124,9 @@ const DAY = 864e5, MIN = 6e4;
     box.querySelector('[data-tl="T-DAY"]').click();
     const tl = document.querySelector('.tl[data-code="T-DAY"]'); out.tlOpen = tl && !tl.hidden; out.tlRows = tl ? tl.querySelectorAll(".tl-row:not(.tl-ticks)").length : 0;
     out.tlDots = tl ? [...tl.querySelectorAll(".tl-line i")].map((i) => i.className) : [];
-    if (tl) { tl.querySelector(".tl-line i.fr").click(); out.tlSay = tl.querySelector(".tl-say").textContent; }
+    if (tl) { tl.querySelector(".tl-line i.fr").click(); out.tlSay = tl.querySelector(".tl-say").textContent;
+      tl.querySelector('[data-span="today"]').click(); out.tlToday = [...tl.querySelectorAll(".tl-row:not(.tl-ticks)")].filter((r) => !r.hidden).map((r) => r.querySelector("span").textContent); }
+    document.querySelector(".tl-today").click(); const all = document.querySelector(".tl-all"); out.allOpen = all && !all.hidden && tl.hidden; out.allRows = all ? [...all.querySelectorAll(".tl-row:not(.tl-ticks)")].map((r) => r.querySelector("span").textContent) : [];
     return out;
   });
   check(!!g, "the grid of every tester's days shows on the Usage tab");
@@ -138,6 +140,8 @@ const DAY = 864e5, MIN = 6e4;
     check(/T-DAY/.test(g.say) && /Just friends: Read 7 moments/.test(g.say), `tapping a day says what they did (${g.say})`);
     check(g.tlOpen && g.tlRows === 9, `tapping a tester opens their days hour by hour (${g.tlRows} days)`);
     check(["am", "kept", "card", "pm", "fr"].every((c) => g.tlDots.includes(c)), `dots for each thing they did (${[...new Set(g.tlDots)].join(" ")})`);
+    check(g.tlToday.length === 1 && g.tlToday[0] === "Today", `Just today shows only today's line (${g.tlToday.join(", ")})`);
+    check(g.allOpen && g.allRows.length === 1 && g.allRows[0] === "T-DAY", `Just today, hour by hour shows every tester's today (${g.allRows.join(", ")})`);
     check(/\d:\d\d/.test(g.tlSay || "") && /Opened Friends|Said I see you|Read 7 moments|Commented/.test(g.tlSay || ""), `tapping a dot says when and what (${g.tlSay})`);
   }
   check(errors.length === 0, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
