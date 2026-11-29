@@ -66,6 +66,81 @@ export function visits(ev) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+// The grid: one row per tester, one square per day for the last 4 weeks, coloured by the kind of day. Above it, things
+// to watch out for, each a filter that shows only the testers it's true for. Wired up by wireGrid() once on the page.
+export const KIND_STYLE = [["The full day", "full"], ["Check-ins and the card", "part"], ["Check-ins, no card", "nocard"], ["The card, no check-in", "cardonly"],
+  ["Just friends", "friends"], ["Something else", "other"], ["Opened and left", "left"]];
+const GRID_DAYS = 28;
+// What to watch out for, worked out per tester over the last 7 days (alex 2026-11-30). Each: id, name, why it matters.
+export const WATCH = [
+  ["quiet", "Gone quiet", "Hasn't opened Daydeck for 3 days or more."],
+  ["fading", "Opening less", "Opened on fewer days this week than half of last week."],
+  ["nocard", "Skipping the card", "Checks in, but the card was done on fewer than half of those days this week."],
+  ["friends", "Only here for friends", "Most days this week were spent only on Friends."],
+  ["left", "Opening and leaving", "Most days this week they opened Daydeck and tapped nothing."],
+  ["quits", "Leaving check-ins halfway", "Left a check-in before the end twice or more this week."],
+  ["errors", "Hit errors", "The app ran into an error on their phone this week."],
+];
+export function watchFor(t, perDay, dayAct, ev, today, { keyOf, dayDiff, startOf }) {
+  const d = perDay[t.code] || {}, a = dayAct[t.code] || {}, ks = Object.keys(d);
+  const age = dayDiff(startOf(t), today), inLast = (k, lo, hi) => { const x = dayDiff(k, today); return x >= lo && x <= hi; };
+  const week = ks.filter((k) => inLast(k, 0, 6)), before = ks.filter((k) => inLast(k, 7, 13));
+  const kinds = week.map((k) => dayKind(a[k] || {})), mine = ev.filter((e) => e.code === t.code && dayDiff(keyOf(e.t), today) <= 6);
+  const ci = week.filter((k) => (a[k] || {}).am || (a[k] || {}).pm), cardDays = ci.filter((k) => (a[k] || {}).did || (a[k] || {}).rest);
+  const last = ks.sort().pop(), out = [];
+  if (age >= 3 && (!last || dayDiff(last, today) >= 3)) out.push("quiet");
+  if (before.length >= 4 && week.length < before.length / 2) out.push("fading");
+  if (ci.length >= 3 && cardDays.length < ci.length / 2) out.push("nocard");
+  if (week.length >= 3 && kinds.filter((k) => k === "Just friends").length > week.length / 2) out.push("friends");
+  if (week.length >= 3 && kinds.filter((k) => k === "Opened and left").length > week.length / 2) out.push("left");
+  if (mine.filter((e) => e.name === "am_quit" || e.name === "pm_quit").length >= 2) out.push("quits");
+  if (mine.some((e) => e.name === "error")) out.push("errors");
+  return out;
+}
+function gridSection(testers, order, perDay, dayAct, ev, today, h) {
+  const { sec, esc, dayDiff, startOf } = h;
+  const days = [];
+  { const [y, m, d] = today.split("-").map(Number); for (let i = GRID_DAYS - 1; i >= 0; i--) { const x = new Date(y, m - 1, d - i); days.push(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`); } }
+  const flags = {}; order.forEach((t) => (flags[t.code] = watchFor(t, perDay, dayAct, ev, today, h)));
+  const style = Object.fromEntries(KIND_STYLE);
+  const count = (id) => order.filter((t) => flags[t.code].includes(id)).length;
+  const chips = `<div class="watch" role="group" aria-label="Watch out for"><button type="button" data-watch="" aria-pressed="true">Everyone <span>${order.length}</span></button>${WATCH.map(([id, name, why]) =>
+    `<button type="button" data-watch="${id}" aria-pressed="false" title="${esc(why)}"${count(id) ? "" : " disabled"}>${esc(name)} <span>${count(id)}</span></button>`).join("")}</div>
+    <p class="note watch-why" aria-live="polite">Tap one to see only the testers it's true for.</p>`;
+  const head = `<div class="gr-row gr-head"><span class="gr-days">${days.map((k, i) => { const x = new Date(k + "T12:00"); return `<i>${i % 7 === 6 || i === GRID_DAYS - 1 ? x.getDate() : ""}</i>`; }).join("")}</span></div>`;
+  const names = order.map((t) => { const tags = flags[t.code].map((id) => WATCH.find((x) => x[0] === id)[1]);
+    return `<div class="gr-row" data-flags="${flags[t.code].join(" ")}"><span class="gr-who"><b>${esc(t.code)}</b>${tags.length ? `<em title="${esc(tags.join(" · "))}">${esc(tags.length > 1 ? `${tags[0]} +${tags.length - 1}` : tags[0])}</em>` : ""}</span></div>`; }).join("");
+  const rowsHtml = order.map((t) => {
+    const s = startOf(t), d = perDay[t.code] || {}, a = dayAct[t.code] || {};
+    const cells = days.map((k) => {
+      if (dayDiff(s, k) < 0) return `<b class="pre"></b>`;
+      const label = new Date(k + "T12:00").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
+      if (!d[k]) return `<b class="none" data-say="${esc(`${t.code} · ${label} · Didn't open Daydeck`)}"></b>`;
+      const kind = dayKind(a[k] || {}), w = didWords(a[k] || {});
+      return `<b class="${style[kind]}" data-say="${esc(`${t.code} · ${label} · ${kind}${w.length ? ": " + w.join(", ") : ""}`)}"></b>`;
+    }).join("");
+    return `<div class="gr-row" data-flags="${flags[t.code].join(" ")}"><span class="gr-days">${cells}</span></div>`;
+  }).join("");
+  const key = `<div class="gr-key">${KIND_STYLE.map(([k, c]) => `<span><b class="${c}"></b>${esc(k)}</span>`).join("")}<span><b class="none"></b>Didn't open</span></div>`;
+  return sec("Every tester's days", "One row per tester, one square per day for the last 4 weeks, today on the right. The colour is the kind of day. Tap a square to see what they did.",
+    chips + `<div class="grid-days"><div class="gr-names"><div class="gr-row gr-head"></div>${names}</div><div class="gr-scroll">${head}${rowsHtml}</div></div><p class="note gr-say" aria-live="polite">&nbsp;</p>` + key,
+    "read across a row to see one person's habit, and down a column to see a day that went wrong for everyone (an update or a bug). The filters pick out who needs a look: someone gone quiet may need a nudge; someone skipping the card may be getting cards that don't fit.");
+}
+// Makes the grid's filter and squares respond to taps. Called after the page is drawn.
+export function wireGrid(root) {
+  const box = root.querySelector(".grid-days"); if (!box) return;
+  const why = root.querySelector(".watch-why"), say = root.querySelector(".gr-say");
+  root.querySelectorAll(".watch button").forEach((b) => (b.onclick = () => {
+    const id = b.dataset.watch;
+    root.querySelectorAll(".watch button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    box.querySelectorAll(".gr-row[data-flags]").forEach((r) => (r.hidden = !!id && !r.dataset.flags.split(" ").includes(id)));
+    const w = WATCH.find((x) => x[0] === id);
+    why.textContent = w ? w[2] : "Tap one to see only the testers it's true for.";
+  }));
+  box.addEventListener("click", (e) => { const c = e.target.closest("b[data-say]"); if (!c) return; box.querySelectorAll(".on").forEach((x) => x.classList.remove("on")); c.classList.add("on"); say.textContent = c.dataset.say; });
+  const sc = box.querySelector(".gr-scroll"); sc.scrollLeft = sc.scrollWidth;
+}
+
 // What a tester did on each day (by Daydeck's day, which starts at 4am): code -> day -> what happened.
 export function dayActivity(ev, keyOf) {
   const out = {};
@@ -149,6 +224,7 @@ export function usageHtml(testers, ev, today, h) {
   html += `<div class="tiles" data-g="usage"><div class="tile"><b>${usualVisits == null ? "–" : usualVisits}</b><span>visits on a usual day</span></div>
     <div class="tile"><b>${dur(usualLen)}</b><span>a usual visit</span></div>
     <div class="tile"><b>${dur(usualDay)}</b><span>time in the app on a usual day</span></div></div>`;
+  const afterTiles = html.length;
   if (!V.length) return html + sec("How long has each tester been on Daydeck?", "Fills in as testers open the app.", `<p class="sub">No visits yet.</p>`, "");
 
   // 1. Each tester
@@ -191,6 +267,11 @@ export function usageHtml(testers, ev, today, h) {
       return `<li><span>${esc(dayName(k))} · ${esc(dayKind(a))}</span><span class="meta">${esc(didWords(a).join(" · ") || "Nothing tapped")} · ${v.length} visit${v.length === 1 ? "" : "s"}${secs == null ? "" : `, ${dur(secs)}`}</span></li>`;
     }).join("")}</ul></details>`).join("")}</div>`,
     "this shows what each person is really on Daydeck for. Lots of \"Check-ins, no card\" means the card isn't landing for them; lots of \"Just friends\" means they come for friends, so the card could be nudged from there. Moments read only count from app d186 on.");
+
+  // 0. Every tester's days at a glance, with a filter for what to watch out for (alex 2026-11-30: "is there a better/
+  // easier way to show the usage data, so i can make better decisions?" then "yes do grid, but can you also do a filter
+  // for things that i should be looking out for?"). Goes first on the tab.
+  html = html.slice(0, afterTiles) + gridSection(testers, rows.map((r) => r.t), perDay, dayAct, ev, today, { sec, esc, keyOf, dayDiff, startOf }) + html.slice(afterTiles);
 
   // 2. Coming back after day one
   const ret = [1, 2, 7, 14, 30].map((n) => {

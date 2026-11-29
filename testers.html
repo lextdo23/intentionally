@@ -52,6 +52,19 @@ button.c1{border:0;padding:0;min-height:0;width:16px;height:16px;border-radius:4
 .bar .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
 @media (max-width:520px){.bar{grid-template-columns:1fr 56px}.bar .t{grid-column:1/3;grid-row:2}}
 .items{display:flex;flex-direction:column;gap:8px}
+/* Usage tab: every tester's days as a grid, with what to watch out for (js/testers-usage.js gridSection, alex 2026-11-30) */
+.watch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}.watch button{min-height:36px;border-radius:10px;padding:0 12px;color:var(--ink);background:rgba(255,255,255,.07);font-size:13px}
+.watch button span{color:var(--dim);margin-left:4px;font-variant-numeric:tabular-nums}.watch button[aria-pressed="true"]{background:var(--ink);color:#1d1e22;font-weight:600}.watch button[aria-pressed="true"] span{color:#1d1e22}
+.watch button:disabled{opacity:.35}
+.grid-days{display:flex;gap:8px;margin-top:12px}.gr-names{flex:0 0 112px;min-width:0}.gr-scroll{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.gr-scroll::-webkit-scrollbar{display:none}
+.gr-names,.gr-scroll{display:flex;flex-direction:column;gap:6px}.gr-row{height:34px;display:flex;align-items:center}.gr-head{height:14px}.gr-row[hidden]{display:none}
+.gr-who{display:flex;flex-direction:column;min-width:0;font-size:13px}.gr-who b{font-weight:600}.gr-who em{font-style:normal;font-size:11px;color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr-days{display:flex;gap:3px}.gr-days b,.gr-key b{flex:0 0 14px;width:14px;height:14px;border-radius:3px;display:inline-block;cursor:pointer}
+.gr-head .gr-days i{flex:0 0 14px;font-style:normal;font-size:10px;color:var(--dim);text-align:center}
+.gr-days b.on{outline:2px solid var(--ink);outline-offset:1px}
+b.full{background:#ffa51f}b.part{background:#f5cf8e}b.nocard{background:#a9b9d6}b.cardonly{background:#a9c4b5}b.friends{background:#d9a6c4}
+b.other{background:rgba(239,237,233,.38)}b.left{background:rgba(239,237,233,.16)}b.none{background:transparent;box-shadow:inset 0 0 0 1px rgba(239,237,233,.16)}b.pre{background:transparent;cursor:default}
+.gr-say{min-height:20px}.gr-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--dim);margin-top:4px}.gr-key span{display:inline-flex;align-items:center;gap:6px}.gr-key b{cursor:default}
 /* Usage tab: each tester's recent visits, folded until tapped (js/testers-usage.js) */
 .visits{display:flex;flex-direction:column;gap:8px}.visits details{background:rgba(255,255,255,.05);border-radius:16px;padding:0 16px}
 .visits summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:15px;color:var(--dim)}.visits summary b{color:var(--ink);font-weight:600}

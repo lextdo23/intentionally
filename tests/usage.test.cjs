@@ -111,6 +111,27 @@ const DAY = 864e5, MIN = 6e4;
     check(dd.items.some((x) => /Didn't open Daydeck/.test(x)), "days without an open are listed too");
     check(dd.items.length === 9, `the last days since starting are listed (${dd.items.length})`);
   }
+  // 4. Every tester's days as a grid, with what to watch out for (alex 2026-11-30).
+  const g = await p.evaluate(() => {
+    const box = document.querySelector("#out .grid-days"); if (!box) return null;
+    const row = (sel) => [...box.querySelectorAll(".gr-scroll .gr-row[data-flags] b")].map((b) => b.className);
+    const out = { cells: row(), flags: box.querySelector(".gr-row[data-flags]").dataset.flags, tag: (box.querySelector(".gr-who em") || {}).textContent || "" };
+    const chip = document.querySelector('.watch button[data-watch="quiet"]');
+    out.quietOn = !chip.disabled;
+    chip.click(); out.shown = [...box.querySelectorAll(".gr-names .gr-row[data-flags]")].filter((r) => !r.hidden).length; out.why = document.querySelector(".watch-why").textContent;
+    out.friendsOff = document.querySelector('.watch button[data-watch="friends"]').disabled;
+    box.querySelector("b.friends").click(); out.say = document.querySelector(".gr-say").textContent;
+    return out;
+  });
+  check(!!g, "the grid of every tester's days shows on the Usage tab");
+  if (g) {
+    const c = g.cells.filter((x) => x !== "pre");
+    check(c.length === 9 && c[0] === "full" && c[1] === "nocard" && c[2] === "friends" && c[3] === "left" && c.slice(4).every((x) => x === "none"), `one square a day since they started, coloured by the kind of day (${c.join(" ")})`);
+    check(g.quietOn && /quiet/.test(g.flags) && /Gone quiet/.test(g.tag), `a tester who hasn't opened in 3+ days is flagged gone quiet (${g.flags})`);
+    check(g.shown === 1 && /3 days or more/.test(g.why), "tapping a watch-out shows only the testers it's true for, and why it matters");
+    check(g.friendsOff, "a watch-out that isn't true for anyone can't be picked");
+    check(/T-DAY/.test(g.say) && /Just friends: Read 7 moments/.test(g.say), `tapping a square says what they did that day (${g.say})`);
+  }
   check(errors.length === 0, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
 })();
