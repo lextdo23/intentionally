@@ -379,7 +379,7 @@ function render(moment) {
   let card = null;
   const felt = c && c.felt || [];
   const ph = { photo: k, develop: moment === "photo", turn: turnPh }; turnPh = false;
-  if (c) card = homeCard(c.id, ended ? { state: did ? "done" : "skip", felt, ...ph } : did ? { state: "done", flip: moment === "did", felt, ...ph } : { state: "up", onDid: markDid, onCam: cam, photo: k });
+  if (c) card = homeCard(c.id, ended ? { state: did ? "done" : "skip", felt, ...ph } : did ? { state: "done", flip: moment === "did", felt, onCam: cam, ...ph } : { state: "up", onDid: markDid, onCam: cam, photo: k });
   // Signed up after 8pm: tomorrow's card waits face down, dated tomorrow once today is ended, and a tap does nothing.
   else if (late && !today.rest) card = homeCard(null, { state: "down", date: ended ? keyDate(addDays(k, 1)).getTime() : null });
   else if (!today.rest && !ended && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
@@ -404,38 +404,43 @@ function render(moment) {
   // while the card is still to do, so the card doesn't jump when it appears.
   const offer = c && did && !ended && moment !== "did" && photos.offerOK(k);
   if (offer) photos.offered(k);
-  const addPhoto = offer ? h("button.add-photo", { onclick: cam }, photos.camIcon(), "Add a photo") : null;
+  // "Add a photo" lives in the card now (alex 2026-11-30): the camera stays in the done card's foot. While the photo is
+  // still being offered, "Share with friends" waits, as before.
+  const addPhoto = null;
   // "Share with friends" (social step 3): quiet, under a done card or a rest day, once there's a friend to share with.
   // Never a pop-up; the photo offer goes first when both could show.
-  const shareOK = (testOn || levels.isOpen("friends")) && friends.canShare() && (did || today.rest) && moments.canShareDay(k) && !addPhoto;
+  const shareOK = (testOn || levels.isOpen("friends")) && friends.canShare() && (did || today.rest) && moments.canShareDay(k) && !offer;
   const shareLink = shareOK ? h("button.add-photo.share-link", { onclick: () => moments.openShare({ day: k, item: today.rest ? "rest" : "card", from: "home" }) },
     friends.svg(18, [["path", { d: "M12 15V4M8 8l4-4 4 4" }], ["path", { d: "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" }]]), "Share with friends") : null;
   // While the card is still to do, the space under it is kept at the size it will be once done ("Add a photo" or
   // "Share with friends" over "Not done yet"), so the card is sized once and never shrinks as it lands (alex 2026-11-26).
   const shareCould = (testOn || levels.isOpen("friends")) && friends.canShare() && moments.canShareDay(k);
-  const two = c && !ended && (addPhoto || shareLink || (!did && (photos.offerOK(k) || shareCould)));
+  // Who you've invited to today's card (alex 2026-11-30): faces and "Invited Mia", staying all day. On a card that
+  // says "invite" it takes the place of "Send the invite ›". Tapping it invites more.
+  const invitedEl = c ? stack.invitedLine(k, () => (together.isInvite(c.id) ? together.openInvite(k, () => render()) : stack.inviteSheet(k, () => render(), "home", true))) : null;
+  const two = c && !ended && (did ? !!(shareLink || invitedEl) : !!(invitedEl || together.isInvite(c.id) || (shareCould && !photos.offerOK(k))));
   const undoBtn = () => h("button.btn-text.undo", { onclick: undo }, "Not done yet");
   // Card with a friend (js/together.js, alex 2026-11-28): "You and Sam are both doing this today" just under the card,
   // above "Add a photo". With no friends yet, a quiet "Same card as a friend some days?" row now and then instead.
   const palLine = c ? (together.homeLine(k, c.id) || (!ended ? together.quietRow(k) : null)) : null;
   palShown = palLook(k);
   // A card that says "invite" (alex 2026-11-29): "Send the invite ›" under it while it's still to do (js/together.js).
-  const inviteEl = c && !did && !ended ? together.inviteRow(c.id, k, () => render()) : null;
+  const inviteEl = c && !did && !ended && !c.plan ? together.inviteRow(c.id, k, () => render()) : null;
   // What the slot holds once the card is done; used as it lands, then again by the redraw.
   function doneSlot() {
     const pOK = photos.offerOK(k);
     if (pOK) photos.offered(k);
-    const first = pOK ? h("button.add-photo.fade-in", { onclick: cam }, photos.camIcon(), "Add a photo")
+    const first = pOK ? null
       : shareCould ? h("button.add-photo.share-link.fade-in", { onclick: () => moments.openShare({ day: k, item: "card", from: "home" }) },
         friends.svg(18, [["path", { d: "M12 15V4M8 8l4-4 4 4" }], ["path", { d: "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" }]]), "Share with friends") : null;
-    return [palLine, first, undoBtn()].filter(Boolean);
+    return [palLine, invitedEl, first, undoBtn()].filter(Boolean);
   }
   const still = slotStill; slotStill = false;
   // Once the day is ended, "Change today" sits in the same spot under the card (it used to sit below the middle and
   // pushed the card up).
   const changeBtn = bedtime ? h("button.btn-quiet", { onclick: changeToday }, "Change today") : null;
-  const slotEl = c && !ended ? h(`div.undo-slot${two ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, inviteEl, addPhoto || shareLink, did ? undoBtn() : null)
-    : palLine || shareLink || changeBtn ? h(`div.undo-slot${shareLink && changeBtn ? ".two" : ""}`, null, palLine, shareLink, changeBtn) : null;
+  const slotEl = c && !ended ? h(`div.undo-slot${two ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, invitedEl || inviteEl, shareLink, did ? undoBtn() : null)
+    : palLine || invitedEl || shareLink || changeBtn ? h(`div.undo-slot${(shareLink || invitedEl) && changeBtn ? ".two" : ""}`, null, palLine, invitedEl, shareLink, changeBtn) : null;
   // Cards that happen later wait in a stack behind today's card (js/stack.js, alex 2026-11-27); tapping one brings it
   // to the front. The space under the card ("Add a photo", "Not done yet") belongs to today's card only.
   const waiting = later.stack(k);

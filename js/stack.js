@@ -241,12 +241,12 @@ function inviteBtn(it, redraw) {
 }
 // "Invite friends": just the row of friends for a date already set. Those already invited show ticked; untick
 // someone to take them off (told only if they'd said "I'm in", as when the date is called off for them).
-export function inviteSheet(f, done, from = "stack") {
+export function inviteSheet(f, done, from = "stack", logged = false) {
   const c = (store.get().days[f] || {}).card, kd = c && later.kindOf(c.id);
   if (!c || !c.when || !kd || kd.k !== "date") return;
   const plan = plans.mineById(c.plan), before = plan ? plan.guests.map((g) => g.username) : [];
   let guests = before.slice();
-  log("plan_invite_open", from === "days" ? 1 : 0);
+  if (!logged) log("plan_invite_open", from === "days" ? 1 : 0);
   openSheet((panel, close) => {
     const d = friends.loaded(), nm = (u) => { const p = d && d.friends.find((x) => x.username === u); return p ? friends.shown(p) : u; };
     const btn = h("button.btn-main", { disabled: true, onclick: async () => {
@@ -267,6 +267,20 @@ export function inviteSheet(f, done, from = "stack") {
       h("p.sub", null, `${kd.l} · ${later.shortDate(c.when)}. They'll get an invite. It lands on their home if they say yes.`)), row || "", noteIn, btn);
     fresh();
   }, { label: "Invite friends", onClose: () => done && done() });
+}
+
+// Who you've invited, under today's card (alex 2026-11-30: "it should show invited with their face", and it stays):
+// their faces and "Invited Mia", "Mia's in · Invited Josh", all day, also once the day is ended. Tapping it invites
+// more (onTap). Nothing when today's card isn't shared.
+export function invitedLine(k, onTap) {
+  const c = (store.get().days[k] || {}).card, plan = c && c.plan && plans.mineById(c.plan);
+  if (!plan || !plan.guests.length) return null;
+  const ins = plan.guests.filter((g) => g.state === "in"), asks = plan.guests.filter((g) => g.state !== "in");
+  const words = [];
+  if (ins.length) words.push(bold(ins), ins.length === 1 ? "'s in" : " are in");
+  if (asks.length) words.push(ins.length ? " · Invited " : "Invited ", bold(asks));
+  const faces = h("span.inv-faces", { "aria-hidden": "true" }, ...ins.concat(asks).slice(0, 3).map((p) => friends.pic(p, 26)));
+  return h("button.pal-row.invited-row", { type: "button", onclick: () => { log("plan_invite_open", 2); onTap && onTap(); } }, faces, h("span", null, words));
 }
 
 // "Can't make it" on a friend's date you said yes to: asks first, since the friend is told.

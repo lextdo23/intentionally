@@ -240,6 +240,7 @@ export function openInvite(k, redraw) {
       h("button.btn-soft", { onclick: () => { close("done"); sendInvite(c.id); } }, "Send a message"));
   }, { label: "Send the invite" });
 }
+export const isInvite = (id) => !!INVITE[id];
 export function inviteRow(id, k, redraw) {
   if (!INVITE[id]) return null;
   return h("button.pal-row.invite-row", { type: "button", onclick: () => openInvite(k, redraw) },
