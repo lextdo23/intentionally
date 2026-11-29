@@ -989,7 +989,29 @@ body:has(.sheet-host) .fr-toast { bottom: auto; top: calc(env(safe-area-inset-to
 @keyframes mo-ring-turn { to { transform: rotate(270deg); } }
 @media (prefers-reduced-motion: reduce) { .mo-tile.photo img.mo-wait, .mo-ring, .mo-ring-fill { transition: none; } .mo-ring.wait .mo-ring-fill { animation: none; } }
 /* A day photo in a feed runs wall to wall: edge to edge of the screen, no border or rounded corners (alex 2026-11-25). */
-.mo-photo { position: relative; flex-shrink: 0; }
+.mo-photo { position: relative; flex-shrink: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* no page zoom on a double-tap */
+/* Double-tap a friend's photo (alex 2026-11-29, option A): the eclipse, big, in the middle of the photo. Same steps as
+   the small sun (.see-on): the moon slides off to the left, the rays light up marigold one by one, the middle fills
+   with a small bounce; it holds, then fades. The moon is near-black so it reads as an eclipse over any photo. */
+.mo-big-sun { position: absolute; left: 50%; top: 50%; width: 104px; height: 104px; margin: -52px 0 0 -52px; z-index: 2; pointer-events: none; color: var(--ink);
+  filter: drop-shadow(0 2px 14px rgba(0, 0, 0, .35)); animation: big-life 1.5s var(--ease) both; }
+.mo-big-sun svg { width: 100%; height: 100%; overflow: visible; }
+.mo-big-sun .see-moon { fill: rgba(10, 10, 11, .92); animation: big-moon .55s cubic-bezier(.5, 0, .2, 1) .08s both; }
+.mo-big-sun .see-core { fill: var(--sun); fill-opacity: 0; animation: big-core .4s cubic-bezier(.3, 1.6, .5, 1) .7s both; }
+.mo-big-sun .see-ray { animation: big-ray .32s ease-out both; }
+.mo-big-sun .see-ray:nth-of-type(1) { animation-delay: 330ms; }
+.mo-big-sun .see-ray:nth-of-type(2) { animation-delay: 375ms; }
+.mo-big-sun .see-ray:nth-of-type(3) { animation-delay: 420ms; }
+.mo-big-sun .see-ray:nth-of-type(4) { animation-delay: 465ms; }
+.mo-big-sun .see-ray:nth-of-type(5) { animation-delay: 510ms; }
+.mo-big-sun .see-ray:nth-of-type(6) { animation-delay: 555ms; }
+.mo-big-sun .see-ray:nth-of-type(7) { animation-delay: 600ms; }
+.mo-big-sun .see-ray:nth-of-type(8) { animation-delay: 645ms; }
+@keyframes big-life { 0% { opacity: 0; transform: scale(.7); } 14% { opacity: 1; transform: scale(1); } 72% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.92); } }
+@keyframes big-moon { 0% { opacity: 1; transform: translateX(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(-13px); } }
+@keyframes big-ray { 0% { stroke: var(--ink); transform: scale(1); } 50% { transform: scale(1.4); } 100% { stroke: var(--sun); transform: scale(1); } }
+@keyframes big-core { 0% { stroke: var(--ink); fill-opacity: 0; transform: scale(.6); } 60% { stroke: var(--sun); fill-opacity: 1; transform: scale(1.2); } 100% { stroke: var(--sun); fill-opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .mo-big-sun { display: none; } }
 .mo-photo:not(:has(.week)) { margin: 0 calc(-1 * var(--edge)); }
 .mo-photo > .mo-tile.photo.big:not(.week) { border: 0; border-radius: 0; }
 /* Its card's words on the photo itself, at the top over a soft dark fade (alex 2026-11-26): one line with "…", tap to read
