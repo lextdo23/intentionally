@@ -114,23 +114,31 @@ const DAY = 864e5, MIN = 6e4;
   // 4. Every tester's days as a grid, with what to watch out for (alex 2026-11-30).
   const g = await p.evaluate(() => {
     const box = document.querySelector("#out .grid-days"); if (!box) return null;
-    const row = (sel) => [...box.querySelectorAll(".gr-scroll .gr-row[data-flags] b")].map((b) => b.className);
+    const row = () => [...box.querySelectorAll(".gr-scroll .gr-row[data-flags] b.day")].map((b) => b.classList.contains("pre") ? "pre" : b.classList.contains("none") ? "none" : [...b.querySelectorAll("i")].map((i) => i.classList.contains("on") ? 1 : i.classList.contains("half") ? "o" : 0).join(""));
     const out = { cells: row(), flags: box.querySelector(".gr-row[data-flags]").dataset.flags, tag: (box.querySelector(".gr-who em") || {}).textContent || "" };
     const chip = document.querySelector('.watch button[data-watch="quiet"]');
     out.quietOn = !chip.disabled;
     chip.click(); out.shown = [...box.querySelectorAll(".gr-names .gr-row[data-flags]")].filter((r) => !r.hidden).length; out.why = document.querySelector(".watch-why").textContent;
     out.friendsOff = document.querySelector('.watch button[data-watch="friends"]').disabled;
-    box.querySelector("b.friends").click(); out.say = document.querySelector(".gr-say").textContent;
+    box.querySelectorAll(".gr-scroll b.day:not(.pre)")[2].click(); out.say = document.querySelector(".gr-say").textContent;
+    box.querySelector('[data-tl="T-DAY"]').click();
+    const tl = document.querySelector('.tl[data-code="T-DAY"]'); out.tlOpen = tl && !tl.hidden; out.tlRows = tl ? tl.querySelectorAll(".tl-row:not(.tl-ticks)").length : 0;
+    out.tlDots = tl ? [...tl.querySelectorAll(".tl-line i")].map((i) => i.className) : [];
+    if (tl) { tl.querySelector(".tl-line i.fr").click(); out.tlSay = tl.querySelector(".tl-say").textContent; }
     return out;
   });
   check(!!g, "the grid of every tester's days shows on the Usage tab");
   if (g) {
     const c = g.cells.filter((x) => x !== "pre");
-    check(c.length === 9 && c[0] === "full" && c[1] === "nocard" && c[2] === "friends" && c[3] === "left" && c.slice(4).every((x) => x === "none"), `one square a day since they started, coloured by the kind of day (${c.join(" ")})`);
+    // lights: morning, card (o = drawn, not done), photo, evening, friends, shared
+    check(c.length === 9 && c[0] === "110100" && c[1] === "1o0100" && c[2] === "000010" && c[3] === "000000" && c.slice(4).every((x) => x === "none"), `one stack of lights a day since they started (${c.join(" ")})`);
     check(g.quietOn && /quiet/.test(g.flags) && /Gone quiet/.test(g.tag), `a tester who hasn't opened in 3+ days is flagged gone quiet (${g.flags})`);
     check(g.shown === 1 && /3 days or more/.test(g.why), "tapping a watch-out shows only the testers it's true for, and why it matters");
     check(g.friendsOff, "a watch-out that isn't true for anyone can't be picked");
-    check(/T-DAY/.test(g.say) && /Just friends: Read 7 moments/.test(g.say), `tapping a square says what they did that day (${g.say})`);
+    check(/T-DAY/.test(g.say) && /Just friends: Read 7 moments/.test(g.say), `tapping a day says what they did (${g.say})`);
+    check(g.tlOpen && g.tlRows === 9, `tapping a tester opens their days hour by hour (${g.tlRows} days)`);
+    check(["am", "kept", "card", "pm", "fr"].every((c) => g.tlDots.includes(c)), `dots for each thing they did (${[...new Set(g.tlDots)].join(" ")})`);
+    check(/\d:\d\d/.test(g.tlSay || "") && /Opened Friends|Said I see you|Read 7 moments|Commented/.test(g.tlSay || ""), `tapping a dot says when and what (${g.tlSay})`);
   }
   check(errors.length === 0, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
