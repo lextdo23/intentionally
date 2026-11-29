@@ -24,6 +24,7 @@ import * as sandbox from "./sandbox.js";
 import { SLEEP_TAGS } from "./words.js";
 import { morning, evening } from "./checkin.js";
 import { openDraw } from "./draw.js";
+import * as guide from "./guide.js";
 
 // A dev account, or a new-user rehearsal it started (js/sandbox.js: the pretend new person has no dev account of its own).
 export const isDev = () => { const u = account.user(); return !!((u && u.dev) || sandbox.on()); };
@@ -247,7 +248,7 @@ export function open(rerender) {
           h("label.dev-switch", null, h("input", { type: "checkbox", checked: strict(), onchange: (e) => { setStrict(e.target.checked); redo(); draw(); } }),
             h("span", null, h("b", null, "Real levels"), h("br"), "Off: everything open. On: each feature opens only at its level, like a new person.")),
           h("p.dev-now", null, levels.UNLOCKS.map((u) => `${u.name} (${u.level}) ${levels.isOpen(u.id) ? "open" : "locked"}`).join(" · ")),
-          row(b("Forget seen unlocks", resetTips))),
+          row(b("Forget seen unlocks", resetTips), b("Replay day-one lights", guide.begin))),   // js/guide.js
         sec("Go through a flow", h("p.dev-now", null, "Opens the real screen, on today."),
           row(chip("Morning check-in", () => morning(redo)), chip("Draw your card", () => { const d = store.day(k); if (d.card && d.card.id && !d.card.done) delete d.card; openDraw(redo); }), chip("Evening check-in", () => evening(redo)))),
         sec("Preview",

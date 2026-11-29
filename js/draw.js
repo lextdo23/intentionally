@@ -16,6 +16,7 @@ import { pickSteps, needsRepick, repickSteps } from "./pillars.js";
 import * as library from "./library.js";
 import { now } from "./clock.js";
 import * as firstday from "./firstday.js";
+import * as guide from "./guide.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.
@@ -161,6 +162,13 @@ function hand(st, dealIn) {
   const say = () => {
     hint.textContent = !allUp() ? "Turn over all three cards" : st.pick == null ? (palHere() ? together.TOGETHER_HINT : "Tap a card to choose it") : "Keep it, or tap another";
   };
+  // Day one (js/guide.js): the next face-down card lights after a pause (the middle one first), then once a card is
+  // picked, Keep this one, after time to read it. Tapping another card moves the choice and Keep stays lit.
+  const lightNext = () => {
+    if (allUp()) return guide.done("flip");
+    const e = [handEls[1], handEls[0], handEls[2]].find((x) => !x.classList.contains("up"));
+    guide.light(e, "flip", { mark: false, lift: true, where: "flow" });
+  };
   const place = (e, t) => { e.style.transitionDuration = t + "s"; };
   const apply = (t = 0.45) => handEls.forEach((e, j) => { place(e, t); e.style.transform = H(j, j === st.pick ? 12 : 0); });
   const pile = () => order.forEach((e, i) => { place(e, 0); e.style.zIndex = i + 1; e.style.transform = P(i); });
@@ -175,7 +183,7 @@ function hand(st, dealIn) {
     mid.style.zIndex = 55; place(mid, T); mid.style.transform = H(1, st.pick === 1 ? 12 : 0);
     order.slice(0, N - 3).forEach((e, i) => { e.style.zIndex = i + 1; place(e, T); e.style.transform = AWAY(); });
     sides.forEach((e, i) => { e.style.zIndex = 50 + i; if (instant) { place(e, 0); e.style.transform = H(i ? 2 : 0, st.pick === (i ? 2 : 0) ? 12 : 0); } else { place(e, T); e.style.transform = AWAY(); } });
-    const done = () => { handEls.forEach((e) => (e.style.pointerEvents = "auto")); busy = false; say(); handEls.forEach((e, j) => { if (st.up[j]) palBub(e, true); }); };
+    const done = () => { handEls.forEach((e) => (e.style.pointerEvents = "auto")); busy = false; say(); handEls.forEach((e, j) => { if (st.up[j]) palBub(e, true); }); lightNext(); };
     if (instant) return done();
     busy = true;
     if (split) {
@@ -192,16 +200,17 @@ function hand(st, dealIn) {
     const j = handEls.indexOf(e);
     if (busy || j < 0) return;
     e.style.zIndex = ++z;                                              // the one you tapped last sits on top, in its place
-    if (!e.classList.contains("up")) { e.classList.add("up"); st.up[j] = true; fill(e, st.ids[j]); log("card_turn", deck.tid(st.ids[j])); say(); setTimeout(() => palBub(e), reduceMotion() ? 0 : 380); return; }
+    if (!e.classList.contains("up")) { e.classList.add("up"); st.up[j] = true; fill(e, st.ids[j]); log("card_turn", deck.tid(st.ids[j])); say(); setTimeout(() => palBub(e), reduceMotion() ? 0 : 380); lightNext(); return; }
     if (!allUp()) { hint.textContent = "Turn the other cards over first"; return; }
     st.pick = j; handEls.forEach((x, i) => x.classList.toggle("sel", i === j)); apply();
     keep.setAttribute("aria-disabled", "false"); nfm.setAttribute("aria-disabled", "false"); say();
+    guide.light(keep, "keep", { dim: false, wait: 5000, keep: stage, where: "flow" });
   }));
 
   // Draw again, as one flowing move.
   const redraw = async () => {
     if (busy || d.card.hands.length >= allowed()) return;
-    busy = true; keep.setAttribute("aria-disabled", "true"); hint.textContent = "Shuffling…";
+    busy = true; keep.setAttribute("aria-disabled", "true"); hint.textContent = "Shuffling…"; guide.clear();
     deck.passed(st.ids);
     stage.parentElement.querySelector(".pal-bub")?.remove();
     const { ids, pal } = together.forHand(k, deck.draw3(d.card.hands.flat(), k), d.card.hands.flat());
@@ -336,21 +345,24 @@ function big(st, id, { own = false } = {}) {
     setTimeout(() => { if (own) fill(face, id, true); else { const f = homeCard(id, { state: "up" }); face.replaceWith(f); face = f; } draw(); face.classList.remove("turning"); }, 280);
   };
   draw();
+  const doneBtn = mainBtn("Done", true, () => {
+    guide.kept();
+    if (own) { if (!boxes.useExtra("pick")) return; d.card.own = true; deck.shown([id], k); log("card_keep", { id: deck.tid(id), draw: 0, own: 1 }); }
+    d.card.id = id; d.card.at = Date.now(); together.kept(k, id, d.card); store.save(); deck.unsave(id);
+    // A copy of the card stays exactly where it is, above everything, so home can set it down in its place.
+    if (!reduceMotion() && !own) {
+      const r = face.getBoundingClientRect(), w = h("div.card-ghost", { style: { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" } });
+      const c = face.cloneNode(true); c.style.setProperty("--fit", fit); c.querySelectorAll(".foot-right").forEach((x) => (x.style.opacity = "0"));
+      w.append(c); document.body.append(w); keepTime(face, c);
+      face.style.visibility = "hidden"; handOff.kept = { w, c };
+    }
+    close(true);
+  });
   show(step(
     [roundBtn("back", "Back to the three", () => hand(st, false)), where("Today's card"), spacer()],
     [h("div.rise", null, holder), h("div.rise", null, helpers)],
-    [mainBtn("Done", true, () => {
-      if (own) { if (!boxes.useExtra("pick")) return; d.card.own = true; deck.shown([id], k); log("card_keep", { id: deck.tid(id), draw: 0, own: 1 }); }
-      d.card.id = id; d.card.at = Date.now(); together.kept(k, id, d.card); store.save(); deck.unsave(id);
-      // A copy of the card stays exactly where it is, above everything, so home can set it down in its place.
-      if (!reduceMotion() && !own) {
-        const r = face.getBoundingClientRect(), w = h("div.card-ghost", { style: { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" } });
-        const c = face.cloneNode(true); c.style.setProperty("--fit", fit); c.querySelectorAll(".foot-right").forEach((x) => (x.style.opacity = "0"));
-        w.append(c); document.body.append(w); keepTime(face, c);
-        face.style.visibility = "hidden"; handOff.kept = { w, c };
-      }
-      close(true);
-    }), LIFELINE()]));
+    [doneBtn, LIFELINE()]));
+  guide.light(doneBtn, "kept", { wait: 5000, where: "flow" });   // day one: Done, after time to read the card
 }
 
 // From home: draw today's card (when "Not now" was pressed after the sleep check-in).
@@ -568,7 +580,11 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
   if (did) { const t = tickEl(c); t.classList.add("fresh-tick"); did.replaceWith(t); }
 
   const felt = new Set(), main = deck.feltMain(c.pillar), more = deck.FELT.filter((w) => !main.includes(w));
-  const pp = pillPicker({ main, more, picked: felt, noAdd: true, onToggle: (w) => { felt.has(w) ? felt.delete(w) : felt.add(w); } });
+  // Day one (js/guide.js): once a word is picked, Done lights after a pause, with no dim, so the words stay easy to see.
+  const pp = pillPicker({ main, more, picked: felt, noAdd: true, onToggle: (w) => {
+    felt.has(w) ? felt.delete(w) : felt.add(w);
+    if (felt.size) guide.light(ok, "felt", { dim: false, wait: 5000, keep: ask, where: "flow" }); else guide.clearIf("felt");
+  } });
   pp.el.querySelectorAll(".pills").forEach((x) => (x.style.justifyContent = "center"));
   pp.el.querySelectorAll(":scope > .pills > .pill").forEach((b, i) => b.style.setProperty("--i", i));
   const ok = h("button.ok", { type: "button" }, "Done");

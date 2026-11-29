@@ -1639,3 +1639,12 @@ body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, 
 /* New-user rehearsal (js/sandbox.js): a thin line at the very top, over everything, so it's never taken for the real account. */
 .dev-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; padding: calc(env(safe-area-inset-top, 0px) + 2px) 12px 2px; text-align: center; font-size: 11px; font-weight: 600; color: #0a0a0b; background: var(--sun); pointer-events: none; }
 .devbtn.rehearse { background: var(--sun); color: #0a0a0b; box-shadow: none; }
+/* Day one, shown by doing (js/guide.js, alex 2026-11-29, tab 8): the next tap breathes with a soft ripple, the rest dims. */
+.guide { position: fixed; z-index: 8000; pointer-events: none; transform-origin: 50% 50%; animation: guide-in .35s ease both; }
+.guide.dim { box-shadow: 0 0 0 3000px rgba(0, 0, 0, .68); }
+.guide::after { content: ""; position: absolute; inset: 0; border-radius: inherit; animation: guide-rip 2.4s ease-out infinite; }
+.guide.still::after { animation: none; box-shadow: 0 0 0 2px rgba(239, 237, 233, .5); }
+.guide.out { opacity: 0; transition: opacity .25s ease; }
+@keyframes guide-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes guide-rip { 0%, 40% { box-shadow: 0 0 0 0 rgba(239, 237, 233, .32); } 100% { box-shadow: 0 0 0 12px rgba(239, 237, 233, 0); } }
+@media (prefers-reduced-motion: reduce) { .guide { animation: none; } .guide::after { animation: none; box-shadow: 0 0 0 2px rgba(239, 237, 233, .5); } .guide.out { transition: none; } }

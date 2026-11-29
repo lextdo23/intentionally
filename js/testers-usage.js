@@ -29,6 +29,7 @@ export function area(n) {
   if (/^(level|unlock|locked_tap)/.test(n)) return "Levels";
   if (/^(friend|share|see$|see_double|unshare|edit_open|moment_edit|hide$|unhide|report|grid_open|common_open|pymk_|feed_seen|pal_sheet|pal_row|fbox_|notes_open|profile|avatar|comment|uncomment|seen_by|csee$)/.test(n)) return "Friends";
   if (/^(setup|signup_|signin|first_window|deck_skip)/.test(n)) return "Setup and sign-up";
+  if (n === "guide") return "Day-one lights";
   if (/^(settings_open|rename|name$|signout|account_delete|restore|save_copy|nudge_allow|notif_)/.test(n)) return "Settings";
   return "Other";
 }
