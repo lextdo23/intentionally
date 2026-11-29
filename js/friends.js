@@ -411,6 +411,7 @@ function planRow(x, redraw) {
   const go = (yes) => (e) => busy(e.currentTarget, async () => { if (!(await plans.answer(x.id, yes, "bell"))) note(SAY.offline); redraw && redraw(); });
   return h("div.fr-plan", null, pic(x.by, 40), h("div.fr-plan-col", null,
     h("span.fr-plan-text", null, h("b", null, shown(x.by)), ` invited you to ${PLAN_NAMES[x.card] || "a plan"} · ${dayWords(x.day)}`),
+    x.note ? h("span.fr-plan-note", null, `“${x.note}”`) : null,
     h("span.fr-plan-btns", null, small("I'm in", go(true), "main"), small("Not this time", go(false)))));
 }
 function requestRow(p) {
@@ -723,9 +724,9 @@ function sure(p, what, pg) {
 // Then: thanks, and the choice to also hide their moments or block them. "They might not be safe" also shows how to
 // get help now (000, Lifeline), since that report is about worry for someone, not about rules.
 const WHY = [["hurtful", "Hurtful, bullying or hateful"], ["sexual", "Sexual or violent"], ["risk", "They might not be safe"], ["spam", "Spam or a fake account"], ["else", "Something else"]];
-export function openReport({ moment, comment, person, pg }) {
-  const kind = comment ? "comment" : moment ? "moment" : "person";
-  const who = comment ? comment.by : moment ? moment.by : person, title = comment ? "Report this comment" : moment ? "Report this moment" : `Report @${who.username}`;
+export function openReport({ moment, comment, person, plan, pg }) {
+  const kind = comment ? "comment" : moment ? "moment" : plan ? "invite" : "person";
+  const who = comment ? comment.by : moment ? moment.by : plan ? plan.by : person, title = comment ? "Report this comment" : moment ? "Report this moment" : plan ? "Report this invite" : `Report @${who.username}`;
   log("report_open", kind);
   openSheet((panel, close) => {
     const step1 = () => panel.replaceChildren(h("span.grabber", { "aria-hidden": "true" }), h("h2", null, title),
@@ -737,7 +738,7 @@ export function openReport({ moment, comment, person, pg }) {
       const note = h("textarea.fr-field.mo-cap", { maxlength: "300", rows: "3", placeholder: "Anything else we should know? (optional)", "aria-label": "Anything else we should know?" });
       const send = h("button.btn-main.fr-main", { type: "button" }, "Send report");
       send.addEventListener("click", () => busy(send, async () => {
-        const r = await account.call("/a/f/report", comment ? { comment: comment.id, why: k, note: note.value } : moment ? { moment: moment.id, why: k, note: note.value } : { username: who.username, why: k, note: note.value });
+        const r = await account.call("/a/f/report", comment ? { comment: comment.id, why: k, note: note.value } : moment ? { moment: moment.id, why: k, note: note.value } : plan ? { plan: plan.id, why: k, note: note.value } : { username: who.username, why: k, note: note.value });
         if (!r.ok) return friendsNote(r);
         log("report", { kind, why: WHY.findIndex((w) => w[0] === k) });
         step3(k);
