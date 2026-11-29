@@ -461,28 +461,37 @@ export function post(m, { onChange, onPerson } = {}) {
     const see = h("button.mo-see", { type: "button", "aria-pressed": String(!!m.seen),
       "aria-label": m.mine ? (m.seers.length ? `${names(m.seers)} said I see you. See who` : "Nobody has said I see you yet") : m.seen ? "You said I see you. Tap to take it back" : "I see you" }, sunIcon(m.seen));
     if (anim) { see.classList.add(anim === "on" ? "see-on" : "see-off"); anim = null; }
-    see.addEventListener("click", () => {
-      if (m.mine) return seenBy(m, onPerson);
-      if (sending) return;
-      const was = { seen: m.seen, seers: m.seers }, me = friends.meCard() || { username: account.user() || "", name: "", pic: "smile" };
-      m.seen = !was.seen;
-      m.seers = m.seen ? [...was.seers.filter((p) => p.username !== me.username), me] : was.seers.filter((p) => p.username !== me.username);
-      anim = m.seen ? "on" : "off"; drawSee();
-      sending = true;
-      account.call("/a/f/see", { id: m.id, undo: !!was.seen }).then((r) => {
-        sending = false;
-        if (!r.ok) { Object.assign(m, was); drawSee(); return friends.note(friends.say(r)); }
-        log("see", was.seen ? 0 : 1);
-        // Only redraw if the service's answer differs from what's showing, so the animation plays through.
-        const key = (x) => `${!!x.seen}|${x.seers.map((p) => p.username).join(",")}`, same = key(r.moment) === key(m);
-        Object.assign(m, r.moment); if (!same) drawSee(); onChange && onChange(m);
-      });
-    });
+    see.addEventListener("click", () => { if (m.mine) return seenBy(m, onPerson); toggle(); });
     // Who said it, on its own line under the sun (alex 2026-11-27): small faces and "Seen by Josh and Sam" in body
     // text. Tap for the whole list (only your own friends among them, unless it's yours). Nothing when nobody has.
     const seers = m.seers.length ? h("button.mo-seers", { type: "button", onclick: () => seenBy(m, onPerson), "aria-label": `Seen by ${names(m.seers)}. See who` },
       h("span.mo-faces", { "aria-hidden": "true" }, m.seers.slice(0, 3).map((p) => friends.pic(p, 20))), h("span", null, "Seen by ", h("b", null, names(m.seers)))) : null;
     seeSpot.replaceChildren(...[h("div.mo-acts", null, h("div.mo-acts-l", null, see, talk)), seers].filter(Boolean));
+  };
+  // Saying "I see you", or taking it back: from the sun, or a double-tap on the photo (which only ever says it).
+  const toggle = () => {
+    if (sending) return;
+    const was = { seen: m.seen, seers: m.seers }, me = friends.meCard() || { username: account.user() || "", name: "", pic: "smile" };
+    m.seen = !was.seen;
+    m.seers = m.seen ? [...was.seers.filter((p) => p.username !== me.username), me] : was.seers.filter((p) => p.username !== me.username);
+    anim = m.seen ? "on" : "off"; drawSee();
+    sending = true;
+    account.call("/a/f/see", { id: m.id, undo: !!was.seen }).then((r) => {
+      sending = false;
+      if (!r.ok) { Object.assign(m, was); drawSee(); return friends.note(friends.say(r)); }
+      log("see", was.seen ? 0 : 1);
+      // Only redraw if the service's answer differs from what's showing, so the animation plays through.
+      const key = (x) => `${!!x.seen}|${x.seers.map((p) => p.username).join(",")}`, same = key(r.moment) === key(m);
+      Object.assign(m, r.moment); if (!same) drawSee(); onChange && onChange(m);
+    });
+  };
+  // Double-tap a friend's photo (alex 2026-11-29): a big sun comes in where the finger was and "I see you" is said, with
+  // the small sun's own eclipse at the same time. Once said, a double-tap just plays the big sun again; it never takes it
+  // back (only the sun does). Nothing on your own moments, where the sun shows who said it.
+  const doubled = (wrap, x, y) => {
+    if (m.mine) return;
+    bigSun(wrap, x, y);
+    if (!m.seen && !sending) { log("see_double", 1); toggle(); }
   };
   // The latest comment under the moment, in its own spot too. The comments sheet updates it as it loads and as you
   // write, so the moment (photo and all) is never rebuilt behind the sheet while it slides (alex 2026-11-28).
@@ -500,7 +509,7 @@ export function post(m, { onChange, onPerson } = {}) {
     more.addEventListener("click", () => moreMenu(m, onChange, (mm) => { pics.delete(m.id); Object.assign(m, mm); draw(); onChange && onChange(m); }));
     el.replaceChildren(...[
       h("div.mo-head", null, who, m.pillar ? h("span.mo-pil", null, h("span.mo-dot", { style: { background: m.col || "rgba(239,237,233,.5)" } }), m.pillar) : null, more),
-      m.kind === "photo" || m.kind === "week" ? photoPost(m) : m.kind === "card" || m.kind === "own" ? cardPost(m) : tile(m, { big: true }),
+      m.kind === "photo" || m.kind === "week" ? photoPost(m, doubled) : m.kind === "card" || m.kind === "own" ? cardPost(m) : tile(m, { big: true }),
       seeSpot,
       m.cap ? h("p.mo-cap-text", null, h("b", null, friends.shown(m.by)), " ", m.cap) : null,
       m.mood ? h("p.mo-felt", null, "Felt ", h("b", null, m.mood), m.feel && m.feel.length ? " · " + m.feel.join(", ") : "") : null,
@@ -512,8 +521,9 @@ export function post(m, { onChange, onPerson } = {}) {
 // A photo in a feed (alex 2026-11-26): its card's words sit at the top of the photo itself, over a soft dark fade, so
 // it's always clear which card it was (even on a video, later). Folded to one line with "…"; tap to read the whole card,
 // tap again to fold it. Every big photo can be pinched to zoom, then springs back (zoom()).
-function photoPost(m) {
+function photoPost(m, onDouble) {
   const wrap = h("div.mo-photo", null, tile(m, { big: true }));
+  if (onDouble) doubleTap(wrap, (x, y) => onDouble(wrap, x, y));
   if (m.kind === "photo" && m.text) {
     // At the top, or the bottom if they chose it (alex 2026-11-27).
     const btn = stamp(m, m.pos, `${m.mine ? "Your" : friends.shown(m.by) + "'s"} card: ${m.text}`), words = btn.querySelector(".mo-stamp-text");
@@ -527,6 +537,37 @@ function photoPost(m) {
   }
   zoom(wrap, m);
   return wrap;
+}
+// Two quick taps on a photo (within 300ms and 30 points of each other, one finger, not on the card's words, which
+// open and fold on a tap). Taps that are part of a pinch or a scroll never count.
+function doubleTap(wrap, fn) {
+  let last = null, multi = false;
+  wrap.addEventListener("touchstart", (e) => { if (e.touches.length > 1) { multi = true; last = null; } }, { passive: true });
+  wrap.addEventListener("touchend", (e) => { if (!e.touches.length) setTimeout(() => { multi = false; }); });   // after its pointerup
+  wrap.addEventListener("pointerup", (e) => {
+    if (multi) return;
+    if (e.target.closest(".mo-stamp")) { last = null; return; }
+    const t = e.timeStamp, x = e.clientX, y = e.clientY;
+    if (last && t - last.t < 300 && Math.hypot(x - last.x, y - last.y) < 30) { last = null; fn(x, y); }
+    else last = { t, x, y };
+  });
+  wrap.addEventListener("pointercancel", () => { last = null; });
+  wrap.addEventListener("dblclick", (e) => e.preventDefault());
+}
+// The big sun where the finger was (alex 2026-11-30, option B on https://claude.ai/artifact/TG9798g4m11c9sc1xsgmJW,
+// without the eclipse: "just the sun coming in and its animation"): the sun comes in, its rays light up marigold one by
+// one, its middle fills with a small bounce, then it drifts up off the photo and fades. No moon. Only one at a time;
+// nothing shows with reduce motion (the small sun still turns marigold).
+function bigSun(wrap, x, y) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  wrap.querySelector(".mo-big-sun")?.remove();
+  const el = h("div.mo-big-sun", { "aria-hidden": "true" }, sunIcon(false));
+  el.querySelector("svg").setAttribute("stroke-width", "1.5");
+  const r = wrap.getBoundingClientRect();
+  if (x != null) Object.assign(el.style, { left: Math.min(r.width - 48, Math.max(48, x - r.left)) + "px", top: Math.min(r.height - 48, Math.max(48, y - r.top)) + "px" });
+  wrap.append(el);
+  el.addEventListener("animationend", (e) => { if (e.target === el) el.remove(); });
+  setTimeout(() => el.remove(), 2000);
 }
 // Pinch a feed photo to look closer, like other apps: two fingers lift a copy of it above everything, following the
 // fingers; letting go springs it back into place. Nothing is kept or sent. Never changes tabs (two fingers stop that).
