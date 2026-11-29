@@ -183,6 +183,9 @@ const SHOTS = process.env.SHOTS, OUT = __dirname + "/shots";
   check(!(await inviteOn({ id: 25, hands: [[25, 572, 412]], done: true, how: 0 })), "gone once the card is done");
   check(!(await inviteOn({ id: 12, hands: [[12, 572, 412]] })), "never on other cards");
   check(!!(await inviteOn({ id: 32, hands: [[32, 572, 412]] })), "also on \"send the invite\" (a date card)");
+  if (process.env.SHOTS === "1") await p.screenshot({ path: "/tmp/together-invite-row.png" });
+  const gaps = await p.evaluate(() => { const c = document.querySelector(".home-mid .home-card").getBoundingClientRect(), r = document.querySelector(".invite-row").getBoundingClientRect(), pill = document.getElementById("pill"); return { card: r.top - c.bottom, pill: pill ? pill.getBoundingClientRect().top - r.bottom : 999 }; });
+  check(gaps.card < gaps.pill, `"Send the invite" sits closer to the card than to the pill (${JSON.stringify(gaps)})`);
   // With a friend on Daydeck: a small sheet, "Invite friends on Daydeck" (the shared-date sheet) or "Send a message".
   friendsList = [{ username: "sam", name: "Sam", pic: "frog" }];
   await inviteOn({ id: 25, hands: [[25, 572, 412]] });
