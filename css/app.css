@@ -462,7 +462,15 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .pick-pills .pill { min-height: 46px; padding: 0 20px; font-size: 17px; }
 .pick-wrap { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .pick-hint { font-size: 15px; color: var(--dim); text-align: center; margin-top: 8px; }
-.pick-eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sun); }
+.pick-sheet-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 4px 8px 4px; }
+.pick-sheet-head .sub { text-wrap: balance; }
+.pick-two { font-size: 13px; color: var(--dim); margin-top: 6px; }
+.sheet .mrow { border-radius: 14px; }
+.pick-note:empty { display: none; }
+.sheet-host:has(.pick-sheet) .sheet-dim { background: rgba(0, 0, 0, .3); }   /* light, so the lit pillar stays clear above it */
+.sheet .btn-main.pick-done { opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .25s ease, transform .25s ease; }
+.sheet .btn-main.pick-done.shown { opacity: 1; transform: none; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .sheet .btn-main.pick-done { transition: none; transform: none; } }
 .mini-deck { position: relative; width: 120px; height: 178px; align-self: center; margin: 8px 0 16px; }
 .mini-deck i { position: absolute; inset: 0; border-radius: 14px; background: #c97f12; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 1px rgba(0, 0, 0, .25); }   /* a little deck of Daydeck slabs (new look) */
 .mini-deck i:nth-child(1) { transform: translate(6px, 6px); } .mini-deck i:nth-child(2) { transform: translate(3px, 3px); }

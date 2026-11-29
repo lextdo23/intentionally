@@ -91,46 +91,40 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
     const tap = (name) => {
       note.textContent = "";
       if (!st.picked.includes(name) && all().length >= MAX) return full();
-      askWhere(name, refresh);
+      askWhere(name, refresh, els[name]);
     };
     const pills = h("div.pills.pick-pills");
-    const ownWrap = h("div");
+    // Making your own pillar is gone (alex 2026-11-29: cards can't relate to it). One made before still shows, to keep or remove.
     const drawOwn = () => {
-      pills.querySelectorAll(".own, .plus").forEach((el) => el.remove());
-      pills.append(
-        ...st.own.map((v) => h("button.pill.own", { "aria-pressed": "true", "aria-label": `${v}, your own pillar`, onclick: () => askOwn(v, refresh) }, v)),
-        h("button.plus", { "aria-label": "Make your own pillar", onclick: () => {
-          if (all().length >= MAX) return full();
-          ownWrap.replaceChildren(ownField("Name your own", 24, (v) => {
-            ownWrap.replaceChildren();
-            if (all().some((x) => x.toLowerCase() === v.toLowerCase())) return;
-            st.own.push(v); refresh(); askOwn(v, refresh);
-          }));
-        } }, "+"));
+      pills.querySelectorAll(".own").forEach((el) => el.remove());
+      pills.append(...st.own.map((v) => h("button.pill.own", { "aria-pressed": "true", "aria-label": `${v}, your own pillar`, onclick: () => askOwn(v, refresh) }, v)));
     };
     GROUPS.forEach(([, names]) => names.forEach((n) => pills.append(els[n] = h("button.pill", { onclick: () => tap(n) }, n))));
     refresh();
     show(top(step(ui ? [roundBtn("back", "Back", ui.back), ui.dots(), spacer()] : [spacer(), where(first ? "Getting started" : "Your pillars"), closeBtn()],
       [h("h1.q.rise", null, "What matters to you?"),
         h("p.q2.rise", null, "These are your ", h("b", null, "pillars"), ", the parts of life you want to make time for. Pick 3 to 5."),
-        h("div.rise.pick-wrap", null, pills, ownWrap),
+        h("div.rise.pick-wrap", null, pills),
         h("p.pick-hint.rise", null, "Tap one and say where you're at with it.")],
       [note, said, btn, LIFELINE()])));
   }
 
   // ---------- The sheet: where you're at with one pillar ----------
-  function askWhere(p, after) {
+  function askWhere(p, after, pill) {
     st.at = "mindset_" + p;
     const had = st.picked.includes(p);
     const picked = (st.ms[p] || []).slice();
     let kind = st.kind[p] || null;
+    if (pill) pill.setAttribute("aria-pressed", "true");   // the pillar lights up while its question is open
     openSheet((panel, close) => {
-      const note = h("p.note", { "aria-live": "polite" });
-      const done = mainBtn("Done", picked.length > 0, () => close("done"));
+      panel.classList.add("pick-sheet");
+      const note = h("p.note.pick-note", { "aria-live": "polite" });
+      const done = mainBtn("Done", true, () => close("done"));
+      done.classList.add("pick-done");
       const rows = [];
       const refresh = () => {
         rows.forEach(([el, key]) => { const on = picked.includes(key); el.setAttribute("aria-pressed", String(on)); el.classList.toggle("off", !on && picked.length >= 2); });
-        done.setAttribute("aria-disabled", String(!picked.length));
+        done.classList.toggle("shown", picked.length > 0);   // Done comes in once there's an answer, never a dead grey bar
       };
       const tapRow = (key) => {
         if (picked.includes(key)) picked.splice(picked.indexOf(key), 1);
@@ -153,8 +147,8 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       }
       refresh();
       panel.append(
-        h("div.col", { style: { gap: "4px" } }, h("span.pick-eyebrow", null, p), h("h2", null, `Where are you at with ${ASK[p]}?`),
-          h("p.sub", null, `${DESC[p]}. Pick one or two, so your cards fit.`)),
+        h("div.pick-sheet-head", null, h("h2", null, `Where are you at with ${ASK[p]}?`),
+          h("p.sub", null, DESC[p] + "."), h("p.pick-two", null, "Pick one or two")),
         ...[rowsEl, kindEl, note, done,
           had ? h("button.btn-quiet", { onclick: () => { picked.length = 0; close("remove"); } }, "Not this one") : null].filter(Boolean));
     }, { label: `Where are you at with ${ASK[p]}`, onClose: (why) => {
@@ -181,7 +175,7 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       ta.value = st.other[p] || "";
       ta.addEventListener("input", () => (st.other[p] = ta.value));
       panel.append(
-        h("div.col", { style: { gap: "4px" } }, h("span.pick-eyebrow", null, p), h("h2", null, `Where are you at with ${p.toLowerCase()}?`),
+        h("div.pick-sheet-head", null, h("h2", null, `Where are you at with ${p.toLowerCase()}?`),
           h("p.sub", null, "Your own pillar. Write a few words if you like.")),
         ta,
         mainBtn("Done", true, () => close("done")),
