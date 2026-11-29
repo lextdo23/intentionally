@@ -54,7 +54,7 @@ export const PINGS = { gap: HOUR, quietFrom: 22, quietTo: 8, ttl: 6 * HOUR, bund
 // Paced by kind (alex 2026-11-28, research: bundling lowers stress, people value what's aimed at them): requests,
 // comments, replies and shared dates come as soon as the rules allow; friends' new moments and "I see you"s wait for
 // one of two bundles a day (1pm and 7pm where that phone is). Whatever is waiting goes in the same notification.
-export const LIMITS = { friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000 };
+export const LIMITS = { newAcct: 3 * DAY, friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000 };
 const PICS = ["flower", "smile", "frog", "cat", "bunny", "bear", "chick", "sprout"];
 const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"];
 // The one person suggested to someone who found Daydeck on their own (alex 2026-11-28): alex, who made it.
@@ -116,7 +116,8 @@ export function friendTables(sql) {
     CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, owner TEXT, card INTEGER, day TEXT, made TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS pguests (plan TEXT, who TEXT, state TEXT, at INTEGER, PRIMARY KEY (plan, who));
     CREATE TABLE IF NOT EXISTS nosuggest (owner TEXT, who TEXT, at INTEGER, PRIMARY KEY (owner, who));
-    CREATE TABLE IF NOT EXISTS kept (user TEXT, day TEXT, card INTEGER, at INTEGER, PRIMARY KEY (user, day));`);
+    CREATE TABLE IF NOT EXISTS kept (user TEXT, day TEXT, card INTEGER, at INTEGER, PRIMARY KEY (user, day));
+    CREATE TABLE IF NOT EXISTS refs (newbie TEXT PRIMARY KEY, inviter TEXT, at INTEGER, started INTEGER, got_new INTEGER, got_inv INTEGER);`);
   // Reports can be about a comment (2026-11-26). Books made before then get the column added once.
   try { sql.exec("ALTER TABLE reports ADD COLUMN comment TEXT"); } catch { /* already there */ }
   // Replies (alex 2026-11-26): parent is the comment a reply sits under, rto who it answers. Added once to older books.
@@ -149,6 +150,8 @@ export async function friendRoutes(req, path, body, b, token, reply) {
     case "POST /a/f/block": return out(b.fBlock(token, String(body.username || ""), body.undo === true));
     case "POST /a/f/invite": return out(b.fInvite(token));
     case "POST /a/f/join": return out(b.fJoin(token, String(body.t || "")));
+    case "POST /a/f/started": return out(b.fStarted(token));
+    case "POST /a/f/friendboxes": return out(b.fFriendBoxes(token));
     case "POST /a/f/share": return out(b.mShare(token, body));
     case "POST /a/f/unshare": return out(b.mUnshare(token, String(body.id || "")));
     case "GET /a/f/feed": return out(b.mFeed(token));
@@ -449,11 +452,36 @@ export const friendMethods = {
     const them = inv && this.one("SELECT * FROM users WHERE id = ?", inv.user);
     if (!them || this.fBlocked(me.id, them.id)) return { error: "old_invite" };
     if (them.id === me.id) return { ok: true, state: "you" };
+    // A brand new account that came through someone's link: noted once (the first link counts), for the friend box.
+    if (Date.now() - (me.made || 0) < LIMITS.newAcct && !this.one("SELECT 1 AS x FROM refs WHERE newbie = ?", me.id))
+      this.sql.exec("INSERT INTO refs (newbie, inviter, at, started, got_new, got_inv) VALUES (?, ?, ?, 0, 0, 0)", me.id, them.id, Date.now());
     const state = this.fState(me.id, them.id);
     if (state === "friends") return { ok: true, state, person: this.fCard(them) };
     if (state === "asked") { this.fBefriend(me.id, them.id); return { ok: true, state: "friends", person: this.fCard(them) }; }
     this.sql.exec("INSERT OR IGNORE INTO asks (f, t, at) VALUES (?, ?, ?)", them.id, me.id, Date.now());
     return { ok: true, state: "asks_you", person: this.fCard(them) };
+  },
+
+  // ---------------- Friend boxes (alex 2026-11-29, thread "Grow Daydeck through friend referrals") ----------------
+  // Someone new who came through a friend's link does their first card: both of them get a friend box. The phone
+  // says so once (fStarted); each phone then collects its own box (fFriendBoxes), which hands it over only once.
+  // Under 18s get theirs too: it's about starting Daydeck, not about Friends, so neither needs the 18+ tick.
+  async fStarted(token) {
+    const g = await this.fGate(token, false); if (g.error) return g;
+    this.sql.exec("UPDATE refs SET started = ? WHERE newbie = ? AND started = 0", Date.now(), g.u.id);
+    return { ok: true };
+  },
+  async fFriendBoxes(token) {
+    const g = await this.fGate(token, false); if (g.error) return g;
+    const me = g.u.id, boxes = [];
+    const name = (id) => { const u = this.one("SELECT * FROM users WHERE id = ?", id); if (!u) return null; const c = this.fCard(u); return c.name || c.username; };
+    const mine = this.one("SELECT * FROM refs WHERE newbie = ? AND started > 0 AND got_new = 0", me);
+    if (mine) { const n = name(mine.inviter); if (n) boxes.push({ from: n, who: "new" }); this.sql.exec("UPDATE refs SET got_new = 1 WHERE newbie = ?", me); }
+    for (const r of this.rows("SELECT * FROM refs WHERE inviter = ? AND started > 0 AND got_inv = 0", me)) {
+      const n = name(r.newbie); if (n) boxes.push({ from: n, who: "inviter" });
+      this.sql.exec("UPDATE refs SET got_inv = 1 WHERE newbie = ?", r.newbie);
+    }
+    return { ok: true, boxes };
   },
 
   // ---------------- Moments ----------------
@@ -754,6 +782,7 @@ export const friendMethods = {
     this.sql.exec("DELETE FROM asks WHERE f = ? OR t = ?", id, id);
     this.sql.exec("DELETE FROM blocks WHERE owner = ? OR who = ?", id, id);
     this.sql.exec("DELETE FROM invites WHERE user = ?", id);
+    this.sql.exec("DELETE FROM refs WHERE newbie = ? OR inviter = ?", id, id);
     this.sql.exec("DELETE FROM nosuggest WHERE owner = ? OR who = ?", id, id);
     this.sql.exec("DELETE FROM sees WHERE who = ? OR moment IN (SELECT id FROM moments WHERE owner = ?)", id, id);
     this.sql.exec("DELETE FROM comments WHERE who = ? OR moment IN (SELECT id FROM moments WHERE owner = ?)", id, id);
