@@ -391,6 +391,9 @@ function scrName(ctx, j) {
     N.heavy ? ab(".wr-fade.wr-help", "left:0;right:0;top:880px;text-align:center;--d:1.5s", LIFELINE()) : "");
   return { el, auto, full: true, bg: c };
 }
+let measure = null;
+const textWidth = (t, fs) => { measure = measure || document.createElement("canvas").getContext("2d");
+  measure.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif`; return measure.measureText(t).width; };
 // The week's line: dots in mood colours with their word, the line growing from day to day.
 function moodLine(days, { W, H, start, seg }) {
   const X = (i) => 24 + i * (W - 48) / 6, Y = (m) => 50 + (6 - m) * (H - 140) / 6, base = H - 60;
@@ -403,11 +406,33 @@ function moodLine(days, { W, H, start, seg }) {
     for (let k = 1; k < P.length; k++) { const [x0, y0] = P[k - 1], [x1, y1] = P[k], cx = (x0 + x1) / 2;
       svg.append(h("path.wr-seg", { pathLength: "1", d: `M${x0},${y0} C${cx},${y0} ${cx},${y1} ${x1},${y1}`, fill: "none", stroke: INK, "stroke-width": "5", "stroke-linecap": "round", style: `--d:${at(k - 1)}s` })); }
   }
+  // Each mood word goes where it clashes with nothing (alex 2026-11-29: "good" and "really good" were overlapping):
+  // above or below its dot, centred or leaning to one side, never over another word, dot or the line, never off the edge.
+  // Peaks try above first, dips below.
+  const curve = [];
+  for (let k = 1; k < P.length; k++) { const [x0, y0] = P[k - 1], [x1, y1] = P[k], cx = (x0 + x1) / 2;
+    for (let t = 0; t <= 1; t += 0.05) { const u = 1 - t; curve.push([u * u * u * x0 + 3 * u * u * t * cx + 3 * u * t * t * cx + t * t * t * x1, u * u * u * y0 + 3 * u * u * t * y0 + 3 * u * t * t * y1 + t * t * t * y1]); } }
+  const placed = [], hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   P.forEach(([x, y, m], k) => {
-    const lastOne = k === P.length - 1, rg = m === 5 && !lastOne;   // "really good" at the end sits left of its dot, so it isn't cut off
+    const fs = m === 6 ? 20 : 15, tw = textWidth(word(m), fs), up = k > 0 && P[k - 1][1] < y, dn2 = k < P.length - 1 && P[k + 1][1] < y;
+    const dip = (k === 0 || up) && (k === P.length - 1 || dn2) && P.length > 1;
+    const spots = [];
+    for (const tier of [0, 1]) for (const v of dip ? ["below", "above"] : ["above", "below"]) for (const lean of [0, -1, 1]) {
+      const left = lean === 0 ? x - tw / 2 : lean < 0 ? x - tw + 6 : x - 6, lift = tier * 20;   // a second row out when the first is full
+      const base = v === "above" ? y - 20 - lift : y + 18 + fs * 0.75 + lift;
+      spots.push({ left, base, tier, box: [left - 3, base - fs * 0.8, left + tw + 3, base + fs * 0.25] });
+    }
+    const score = (sp) => { const b = sp.box; let n = sp.tier * 8;
+      if (b[0] < 0 || b[2] > W) n += 100;
+      placed.forEach((o) => { if (hit(b, o)) n += 100; });
+      P.forEach(([px, py]) => { if (hit(b, [px - 13, py - 13, px + 13, py + 13])) n += 50; });
+      curve.forEach(([cx, cy]) => { if (cx > b[0] && cx < b[2] && cy > b[1] - 3 && cy < b[3] + 3) n += 5; });
+      return n; };
+    let best = spots[0], bs = Infinity; spots.forEach((sp) => { const n = score(sp); if (n < bs) { bs = n; best = sp; } });
+    placed.push(best.box);
     svg.append(h("g.wr-popg", { style: `--d:${at(k)}s` }, h("circle", { cx: x, cy: y, r: "11", fill: MC[m], stroke: INK, "stroke-width": "3" })),
-      h("text.wr-word", { x: String(rg ? x + 14 : x), y: String(rg ? y + 28 : y - 22), dx: lastOne && !rg ? "11" : "0", "font-size": m === 6 ? "20" : "15", "font-weight": "700",
-        "text-anchor": lastOne && !rg ? "end" : rg ? "start" : "middle", fill: INK, style: `--d:${at(k) + 0.05}s` }, word(m)));
+      h("text.wr-word", { x: String(Math.round(best.left)), y: String(Math.round(best.base)), "font-size": String(fs), "font-weight": "700",
+        "text-anchor": "start", fill: INK, style: `--d:${at(k) + 0.05}s` }, word(m)));
   });
   days.forEach((x, i) => svg.append(h("text", { x: String(X(i)), y: String(H - 22), "font-size": "15", "font-weight": "700", "text-anchor": "middle", fill: INK, opacity: x.m == null ? ".3" : "1" }, DAY_LETTER[keyDate(x.k).getDay()])));
   return svg;
