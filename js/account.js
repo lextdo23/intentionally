@@ -12,6 +12,7 @@ import { h, LIFELINE } from "./util.js";
 import { openSheet, roundBtn } from "./ui.js";
 import { log, SERVICE } from "./tester.js";
 import { clean } from "./photos.js";
+import * as sandbox from "./sandbox.js";
 
 const KEY = "daydeck-account";
 let me = read();
@@ -27,6 +28,8 @@ export const available = () => true;
 
 // ---------------- Talking to the Daydeck service ----------------
 async function api(path, body) {
+  // New-user rehearsal (js/sandbox.js, dev accounts only): answered on the phone, nothing is sent.
+  if (sandbox.on()) { if (path === "/a/code" && body) me.email = body.email; return sandbox.fakeApi(path, body, me); }
   const opt = { method: body ? "POST" : "GET", headers: {} };
   if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
   if (me.token) opt.headers.Authorization = "Bearer " + me.token;
@@ -45,7 +48,7 @@ function tell(what) { hooks.forEach((fn) => { try { fn(what); } catch { /* keep 
 export const call = (path, body) => api(path, body);
 // For photo backup (js/photo-backup.js): photos travel as their own bytes. Answers the raw response, or null offline.
 export async function raw(path, { method = "GET", body, type } = {}) {
-  if (!me.token) return null;
+  if (!me.token || sandbox.on()) return null;
   const headers = { Authorization: "Bearer " + me.token };
   if (type) headers["Content-Type"] = type;
   try {
