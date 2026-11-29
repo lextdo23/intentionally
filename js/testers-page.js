@@ -668,7 +668,8 @@ function drawAll(D) {
         `<p class="note">Closed early on: ${Object.entries(quits).map(([k, n]) => `${esc(SCR[k] || k)} ${n}`).join(", ") || "never"}.</p>` +
         `<p class="note">Best-day guess: right ${g.right || 0}, close ${g.close || 0}, off ${g.off || 0}, no guess ${g.none || 0}.</p>` +
         bars(Object.entries(KEEP).map(([k, l]) => [l, keep[k] || 0]).sort((a, b) => b[1] - a[1])) +
-        `<p class="note">"Not now" ${by("wrap_notnow").length}. Stopped early from home or Settings: ${Object.entries(stops).map(([k, n]) => `${esc(KEEP[k] || k)} ${n}`).join(", ") || "never"}. Shared ${by("wrap_share").length} (without moods ${by("wrap_share").filter((e) => e.val === "no_moods").length}). Week names given: ${Object.entries(names).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "none yet"}.</p>`
+        `<p class="note">"Not now" ${by("wrap_notnow").length}. Stopped early from home or Settings: ${Object.entries(stops).map(([k, n]) => `${esc(KEEP[k] || k)} ${n}`).join(", ") || "never"}. Shared ${by("wrap_share").length} (without moods ${by("wrap_share").filter((e) => e.val === "no_moods").length}). Week names given: ${Object.entries(names).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "none yet"}.</p> +
+        `<p class="note">Opened a past week again from Your weeks: ${by("wrap_replay").length} times by ${who("wrap_replay")} testers, ${by("wrap_replay_end").filter((e) => e.val === "share").length} to the end.</p>`
       : `<p class="sub">No wrapped yet. The first one is ready on a tester's day 7.</p>`,
       "lots of closing on one screen means that screen is slow or unclear; ideas nobody keeps, or keep then stop, can be cut."); }
 
