@@ -208,6 +208,7 @@ async function nudges() {
 let openAt = null;
 export async function opened() {
   finishForget();
+  if (openAt != null) return;   // already open (the phone can say "visible" twice): one open, one visit
   openAt = now();
   const fromNudge = new URLSearchParams(location.search).get("from") === "nudge";
   log("open", fromNudge ? "nudge" : undefined);
