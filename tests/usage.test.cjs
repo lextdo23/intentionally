@@ -153,7 +153,7 @@ const DAY = 864e5, MIN = 6e4;
   const E3 = [
     // 2 days ago: a notification opens it (the phone says open twice), 2 min, then a second visit the iPhone cut off (no close)
     nv(atN(2, 9), "open", "nudge"), nv(atN(2, 9) + 2e3, "open"), nv(atN(2, 9) + 10e3, "am_done", { secs: 40 }), nv(atN(2, 9) + 120e3, "close", 120),
-    nv(atN(2, 18), "open"), nv(atN(2, 18) + 5e3, "card_did", 1),
+    nv(atN(2, 18), "open"), nv(atN(2, 18) + 5e3, "card_did", 1), nv(atN(1, 1), "card_did", 1),   // and again at 1am (still that night on Daydeck's day)
     // yesterday: no "open" at all, just a card kept and an evening check-in, then leaving
     nv(atN(1, 10), "card_keep", { id: 3 }), nv(atN(1, 10) + 30e3, "close", 30), nv(atN(1, 21), "pm_done", { secs: 50 }), nv(atN(1, 21) + 40e3, "close", 40),
   ];
@@ -170,6 +170,8 @@ const DAY = 864e5, MIN = 6e4;
   check(/^2 of 3/.test(nr.cells[2]), `days opened counts a day with something done but no "open" (${nr.cells[2]})`);
   check(nr.cells[3] === "2", `a second "open" in the same visit isn't another visit (visits a day: ${nr.cells[3]})`);
   check(nr.cells[5] !== "–", `one cut-off visit doesn't blank Time a day (${nr.cells[5]})`);
+  check(nr.cells[6] === "Not opened", `Card today says what happened today (${nr.cells[6]})`);
+  check(nr.cells[7] === "9:30 pm", `Usual card time counts from 4am, so 6pm and 1am average to late evening, not mid-morning (${nr.cells[7]})`);
   check(nr.days.join(" ") === "open open none", `the grid shows the same 3 days and the same 2 opened (${nr.days.join(" ")})`);
   check(errors.length === 0, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
