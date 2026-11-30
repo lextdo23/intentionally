@@ -46,15 +46,22 @@ export function visits(ev) {
     let cur = null;
     const finish = () => { if (cur) out.push(cur); cur = null; };
     for (const e of list) {
+      const start = (from) => { finish(); cur = { code, t: e.t, end: e.t, secs: 0, closes: 0, opens: from ? 1 : 0, left: false, nudge: e.val === "nudge", areas: new Set(), taps: 0, tabs: new Set(), errors: 0 }; };
       if (e.name === "open" || (e.name === "join" && !cur)) {
-        if (cur && cur.left && e.t - cur.end <= SAME_VISIT) { cur.left = false; continue; }
-        finish();
-        cur = { code, t: e.t, end: e.t, secs: 0, closes: 0, opens: 1, left: false, nudge: e.val === "nudge", areas: new Set(), taps: 0, tabs: new Set(), errors: 0 };
+        // Back within a minute of leaving is the same visit. So is a second "open" while the visit is still going (alex
+        // 2026-11-30, the numbers didn't line up): the phone can say "open" twice, for example when a notification opens
+        // the app, and each used to count as a visit of its own.
+        if (cur && e.t - cur.end <= SAME_VISIT) { cur.left = false; if (e.val === "nudge") cur.nudge = true; continue; }
+        start(true);
         continue;
       }
-      if (!cur) continue;
-      if (e.name === "close") { if (Number.isInteger(e.val) && e.val >= 0) { cur.secs += e.val; cur.closes++; } cur.end = e.t; cur.left = true; continue; }
-      if (cur.left) continue;   // logged while away (nudges noted later): not part of the visit
+      const user = !SYS.has(e.name) && e.name !== "close";
+      if (e.name === "close") { if (!cur || cur.left) continue; if (Number.isInteger(e.val) && e.val >= 0) { cur.secs += e.val; cur.closes++; } cur.end = e.t; cur.left = true; continue; }
+      // Something done with no "open" before it (the iPhone doesn't always say when a Home Screen app comes back) still
+      // means they were in the app: it starts a visit, so the day counts as opened and lines up with what they did.
+      if (user && (!cur || (cur.left && e.t - cur.end > SAME_VISIT))) start(false);
+      else if (cur && cur.left && user) cur.left = false;
+      if (!cur || cur.left) continue;   // logged while away (nudges noted later): not part of the visit
       if (e.t > cur.end) cur.end = e.t;
       if (e.name === "error") cur.errors++;
       else if (e.name === "tab" && typeof e.val === "string") cur.tabs.add(e.val);
@@ -174,7 +181,7 @@ function gridSection(testers, order, perDay, dayAct, ev, V, today, h) {
     return `<div class="gr-row" data-flags="${flags[t.code].join(" ")}"><span class="gr-days">${cells}</span></div>`;
   }).join("");
   const key = `<div class="gr-key"><ol>${LIGHTS.map(([id, name], i) => `<li><b class="day">${LIGHTS.map((_, j) => `<i class="${LIGHTS[j][0]}${i === j ? " on" : ""}"></i>`).join("")}</b>${esc(name)}</li>`).join("")}</ol>
-    <p>Each day is a stack of six lights, top to bottom. A light is on when they did it. A ringed card light means they drew a card but didn't do it. An empty outline means they didn't open Daydeck.</p></div>`;
+    <p>Each day is a stack of six lights, top to bottom. A light is on when they did it. A ringed card light means they drew a card but didn't do it. Grey lights mean they opened Daydeck but didn't do that part. A small dash with no lights means they didn't open it that day. Days before their first day testing are left blank.</p></div>`;
   const lines = todayAll(order, flags, perDay, ev, V, today, h) + order.map((t) => timeline(t, perDay, ev, V, today, h)).join("");
   return sec("Every tester's days", "One row per tester, one column per day for the last 4 weeks, today on the right. Tap a day to see what they did, a tester's code to see their days hour by hour, or Just today for everyone's today.",
     chips + `<button type="button" class="tl-today">Just today, hour by hour ›</button><div class="grid-days"><div class="gr-names"><div class="gr-row gr-head"></div>${names}</div><div class="gr-scroll">${head}${rowsHtml}</div></div><p class="note gr-say" aria-live="polite">&nbsp;</p>` + key + lines,
@@ -281,7 +288,11 @@ const gapWords = (ms) => ms == null ? "–" : ms < 3600e3 ? `${Math.max(1, Math.
 export function usageHtml(testers, ev, today, h) {
   const { bars, sec, esc, median, keyOf, dayDiff, pct } = h;
   const V = visits(ev), vOf = (c) => V.filter((v) => v.code === c);
-  const startOf = (t) => t.started || keyOf(t.joined);
+  // Counted from the first day there's anything from this tester (alex 2026-11-30): tester data only goes back to when they
+  // joined testing (or the 25 Nov wipe), so counting from the day they started Daydeck showed days that can't be known
+  // as "didn't open". Never before the day they started Daydeck.
+  const first = {}; ev.forEach((e) => { const k = keyOf(e.t); if (!first[e.code] || k < first[e.code]) first[e.code] = k; });
+  const startOf = (t) => { const k = first[t.code] || keyOf(t.joined); return t.started && t.started > k ? t.started : k; };
   const perDay = {};   // code -> day -> visits
   V.forEach((v) => { const k = keyOf(v.t); ((perDay[v.code] = perDay[v.code] || {})[k] = perDay[v.code][k] || []).push(v); });
   const dayRows = Object.values(perDay).flatMap((d) => Object.values(d));
@@ -299,15 +310,17 @@ export function usageHtml(testers, ev, today, h) {
   // 1. Each tester
   const rows = testers.map((t) => {
     const vs = vOf(t.code), s = startOf(t), len = Math.max(1, dayDiff(s, today) + 1), d = perDay[t.code] || {}, dk = Object.keys(d);
-    const kn = vs.filter((v) => v.known), tot = Object.values(d).filter((r) => r.every((v) => v.known)).map((r) => r.reduce((a, v) => a + v.secs, 0));
+    // Time a day adds up the visits whose length is known (the app says how long when it's left). It used to need every
+    // visit that day known, so one visit the iPhone cut off blanked the whole day.
+    const kn = vs.filter((v) => v.known), tot = Object.values(d).filter((r) => r.some((v) => v.known)).map((r) => r.reduce((a, v) => a + (v.known ? v.secs : 0), 0));
     const did = ev.filter((e) => e.code === t.code && e.name === "card_did").map((e) => { const x = new Date(e.t); return x.getHours() * 60 + x.getMinutes(); });
     return { t, len, card: median(did), opened: dk.length, perDay: median(Object.values(d).map((r) => r.length)), visit: median(kn.map((v) => v.secs)), day: median(tot), last: vs.length ? vs[vs.length - 1].t : null, n: vs.length };
   }).sort((a, b) => (b.last || 0) - (a.last || 0));
   const when = (t) => { if (!t) return "–"; const d = dayDiff(keyOf(t), today); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
-  html += sec("How long has each tester been on Daydeck?", "One row per tester: how long since they started, how many of those days they opened it, and how they use it on a day they do.",
-    `<div class="tbl"><table><thead><tr><th>Tester</th><th>On Daydeck</th><th>Days opened</th><th>Visits a day</th><th>A visit</th><th>Time a day</th><th>Card done at</th><th>Last open</th></tr></thead><tbody>${rows.map((r) =>
+  html += sec("How long has each tester been on Daydeck?", "One row per tester: how many days we have their data for (from their first day testing), how many of those days they opened it, and how they use it on a day they do.",
+    `<div class="tbl"><table><thead><tr><th>Tester</th><th>Testing for</th><th>Days opened</th><th>Visits a day</th><th>A visit</th><th>Time a day</th><th>Card done at</th><th>Last open</th></tr></thead><tbody>${rows.map((r) =>
       `<tr><td>${esc(r.t.code)}</td><td>${r.len} day${r.len === 1 ? "" : "s"}</td><td>${r.opened} of ${r.len} (${pct(r.opened, r.len)}%)</td><td>${r.perDay ?? "–"}</td><td>${dur(r.visit)}</td><td>${dur(r.day)}</td><td>${clock(r.card)}</td><td>${when(r.last)}</td></tr>`).join("")}</tbody></table></div>
-     <p class="note">"Days opened" is what other apps call stickiness: the share of days someone comes back. Visits and times are the usual (middle) day, so one long evening doesn't skew it.</p>`,
+     <p class="note">"Testing for" starts on their first day of tester data, so it matches the grid above. "Days opened" is what other apps call stickiness: the share of those days they came back. Visits a day, A visit and Time a day are each the usual (middle) value, so they won't multiply out exactly: a usual day can have lots of short visits. A visit counts from opening Daydeck to leaving it; back within a minute is the same visit. Time a day adds up the visits whose length is known.</p>`,
     "Daydeck is built for two short visits a day, so a good row looks like most days opened, about 2 visits a day, and a few minutes in total. Lots of days but long times can mean a screen is slow or confusing.");
 
   // 1b. What each tester does each day (alex 2026-11-29: "they could check in and out but not do the card, or scroll the

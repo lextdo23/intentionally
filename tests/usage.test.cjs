@@ -144,6 +144,33 @@ const DAY = 864e5, MIN = 6e4;
     check(g.allOpen && g.allRows.length === 1 && g.allRows[0] === "T-DAY", `Just today, hour by hour shows every tester's today (${g.allRows.join(", ")})`);
     check(/\d:\d\d/.test(g.tlSay || "") && /Opened Friends|Said I see you|Read 7 moments|Commented/.test(g.tlSay || ""), `tapping a dot says when and what (${g.tlSay})`);
   }
+  // 5. The numbers line up (alex 2026-11-30): days counted from the first day of tester data, a second "open" in the
+  // same visit isn't a new visit, something done without an "open" still counts the day, and one cut-off visit
+  // doesn't blank Time a day.
+  const N = { code: "T-NUM", joined: now - 19 * DAY, seen: now, phone: "iPhone", version: "d188", started: kOf(now - 19 * DAY), nudges: "{}" };
+  const nv = (t, name, val) => ({ code: "T-NUM", t, name, val: val === undefined ? null : JSON.stringify(val) });
+  const atN = (d, h, m = 0) => { const x = new Date(now - d * DAY); x.setHours(h, m, 0, 0); return x.getTime(); };
+  const E3 = [
+    // 2 days ago: a notification opens it (the phone says open twice), 2 min, then a second visit the iPhone cut off (no close)
+    nv(atN(2, 9), "open", "nudge"), nv(atN(2, 9) + 2e3, "open"), nv(atN(2, 9) + 10e3, "am_done", { secs: 40 }), nv(atN(2, 9) + 120e3, "close", 120),
+    nv(atN(2, 18), "open"), nv(atN(2, 18) + 5e3, "card_did", 1),
+    // yesterday: no "open" at all, just a card kept and an evening check-in, then leaving
+    nv(atN(1, 10), "card_keep", { id: 3 }), nv(atN(1, 10) + 30e3, "close", 30), nv(atN(1, 21), "pm_done", { secs: 50 }), nv(atN(1, 21) + 40e3, "close", 40),
+  ];
+  const err3 = await p.evaluate((d) => { try { window.__render(d); return null; } catch (e) { return e.message; } }, { at: now, testers: [N], days: [], events: E3 });
+  check(err3 === null, "the page draws the line-up check without errors" + (err3 ? ": " + err3 : ""));
+  await p.click('.ttabs [data-tab="usage"]');
+  const nr = await p.evaluate(() => {
+    const s = [...document.querySelectorAll('#out [data-g="usage"]')].find((x) => x.querySelector("h2") && x.querySelector("h2").textContent === "How long has each tester been on Daydeck?");
+    const cells = [...s.querySelectorAll("tbody tr td")].map((td) => td.textContent);
+    const days = [...document.querySelectorAll(".grid-days .gr-scroll .gr-row[data-flags] b.day")].filter((b) => !b.classList.contains("pre")).map((b) => b.classList.contains("none") ? "none" : "open");
+    return { cells, days };
+  });
+  check(/^3 days$/.test(nr.cells[1]), `"Testing for" counts from the first day of tester data, not the day they started Daydeck (${nr.cells[1]})`);
+  check(/^2 of 3/.test(nr.cells[2]), `days opened counts a day with something done but no "open" (${nr.cells[2]})`);
+  check(nr.cells[3] === "2", `a second "open" in the same visit isn't another visit (visits a day: ${nr.cells[3]})`);
+  check(nr.cells[5] !== "–", `one cut-off visit doesn't blank Time a day (${nr.cells[5]})`);
+  check(nr.days.join(" ") === "open open none", `the grid shows the same 3 days and the same 2 opened (${nr.days.join(" ")})`);
   check(errors.length === 0, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
 })();
