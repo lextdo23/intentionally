@@ -392,7 +392,7 @@ function render(moment) {
   if (c) card = homeCard(c.id, ended ? { state: did ? "done" : "skip", felt, ...ph } : did ? { state: "done", flip: moment === "did", felt, onCam: cam, ...ph } : { state: "up", onDid: markDid, onCam: cam, photo: k });
   // Signed up after 8pm: tomorrow's card waits face down, dated tomorrow once today is ended, and a tap does nothing.
   else if (late && !today.rest) card = homeCard(null, { state: "down", date: ended ? keyDate(addDays(k, 1)).getTime() : null });
-  else if (!today.rest && !ended && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
+  else if (!today.rest && !ended && !later.running(k) && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
 
   // A new level takes the moment: the greeting turns gold, "Level 4."
   const lvFirst = !store.get().levels || store.get().levels.seen == null, lvNew = levels.newLevel();
@@ -449,8 +449,8 @@ function render(moment) {
   // Once the day is ended, "Change today" sits in the same spot under the card (it used to sit below the middle and
   // pushed the card up).
   const changeBtn = bedtime ? h("button.btn-quiet", { onclick: changeToday }, "Change today") : null;
-  // The moment it's kept for (js/when.js): a small chip under a card still to do; tapping it changes today's only.
-  const whenChip = c && !did && !ended ? when.chip(k, c, () => { notify.sync(); render(); }) : null;
+  // "I'll do it at [Lunch · 12:30 pm ↕]" under a card still to do (js/when.js, alex 2026-12-01); tapping it changes today's only.
+  const whenChip = c && !did && !ended ? when.homeLine(k, c, () => { notify.sync(); render(); }) : null;
   const slotEl = c && !ended ? h(`div.undo-slot${two || whenChip ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, invitedEl || inviteEl, whenChip, shareLink, did ? undoBtn() : null)
     : palLine || invitedEl || shareLink || changeBtn ? h(`div.undo-slot${(shareLink || invitedEl) && changeBtn ? ".two" : ""}`, null, palLine, invitedEl, shareLink, changeBtn) : null;
   // Cards that happen later wait in a stack behind today's card (js/stack.js, alex 2026-11-27); tapping one brings it
@@ -468,6 +468,8 @@ function render(moment) {
   const under = card || changeBtn ? slotEl : null;
   const mid = h("div.home-mid", null, h("div.home-hold", null, area, under));
   todayL = card && frontF === null ? card : null;
+  // A running week card is today's card (alex 2026-12-01): it's the one set down on home after the morning.
+  if (!card && area && later.running(k)) todayL = area.querySelector(".stack-front");
   // The glass pill, from day one (alex 2026-11-25): the main action sits in it and Settings lives on the You tab, so
   // home never rearranges. Friends is open from day one (alex 2026-11-28; it used to wait for level 3 as a dashed ring).
   const friendsOpen = testOn || levels.isOpen("friends");
@@ -492,7 +494,8 @@ function render(moment) {
   if (moment === "end" && crumbs.offerOK()) crumbsWhenFree();
   else if (moment === "end" && when.offerOK()) whenFree(() => when.offerOK() && when.setup(() => render(), "offer"));   // after the second End your day
   testBar();
-  if (moment === "sleep") riseCard();   // back from the sleep check-in: the card rises out of the glow
+  if (moment === "sleep" && handOff.kept) landCard();   // a week card's day: it was shown after the check-in, then set down here
+  else if (moment === "sleep") riseCard();   // back from the sleep check-in: the card rises out of the glow
   if (moment === "card") landCard();    // Done on the kept card: it's set down in its place
   if (moment === "card" && together.sheetDue(k)) palSheetWhenFree(k);   // day 2: "Some mornings, you'll both draw the same card"
   look = lookNow();

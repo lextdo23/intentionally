@@ -11,6 +11,7 @@ import { makeCard, ownArea } from "./own.js";
 import { lastNote, markUsed } from "./sleep.js";
 import { now } from "./clock.js";
 import * as when from "./when.js";
+import * as later from "./later.js";
 import * as deck from "./deck.js";
 import * as levels from "./levels.js";
 import * as crumbs from "./crumbs.js";
@@ -136,7 +137,10 @@ export function morning(onDone) {
     if (!s2.started) s2.started = k;
     if (fromBtn) { markUsed(); log("sleep_prefill", { moved: st.bed !== fromBtn.bed || st.wake !== fromBtn.wake }); }
     store.save();
-    // Back home for a moment ("That's last night."); the card is its own step, drawn from home.
+    // Back home; the card is its own step, drawn from home. While a week card runs there's no draw (alex 2026-12-01):
+    // the week card comes up next instead, with a time for today, then is set down on home.
+    const wk = k === dayKey() ? later.running(k) : null;
+    if (wk && !wk.tickedToday) { import("./draw.js").then((m) => m.weekDay(wk, () => close(true))).catch(() => close(true)); return; }
     close(true);
   });
   const rested = h("div.pills", { style: { justifyContent: "center" }, role: "radiogroup", "aria-label": "How rested do you feel?" },
