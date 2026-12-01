@@ -18,6 +18,7 @@ import { openSheet } from "./ui.js";
 import { log } from "./tester.js";
 import * as plans from "./plans.js";
 import * as friends from "./friends.js";
+import * as when from "./when.js";
 
 const MAX_TOPS = 2;
 let front = { day: "", f: null, picked: false, prev: undefined }, pending = null;
@@ -45,7 +46,7 @@ const said = (it) => (it.kind === "week" ? `${it.label}, ${it.ticks.length} of $
 // The whole stack: the tops, then the card in front. today = today's card (a lifter from homeCard) or null.
 export function stackEl({ items, today, todayCard, k = dayKey(), redraw, hide }) {
   let f = frontOf(items, k);
-  if (f === null && !today) f = items[0].f;   // no card of today's to show: the first waiting card comes forward
+  if (f === null && !today) f = items[0].f;   // no card of today's to show: the first waiting card comes forward (a running week card sorts first)
   const tops = [];
   if (f !== null && today) tops.push({ f: null, label: "Today's card", pillar: todayCard ? (deck.card(todayCard.id) || {}).pillar : "", el: h("span.st-status", null, todayCard && (todayCard.done || todayCard.how >= 1) ? "Done" : "To do") });
   items.filter((x) => x.f !== f).forEach((x) => tops.push({ ...x, el: statusOf(x) }));
@@ -178,6 +179,8 @@ function shareSet(it) {
 function under(it, redraw) {
   const set = shareSet(it);
   if (set) return set;
+  // A week card that's today's card (alex 2026-12-01): "I'll do it at" under it, a time for today only.
+  if (it.kind === "week" && !it.tickedToday && store.get().days[dayKey()]?.mood == null && later.running() && later.running().f === it.f) return when.weekLine(dayKey(), it.f, () => { import("./notify.js").then((n) => n.sync()); redraw(); });
   const note = noteEl(it);
   const body = underLine(it, redraw);
   if (!note) return body;
@@ -234,6 +237,7 @@ function planCard(it, { redraw, hide }) {
   // The last tick asks how it felt, the same way "I did it" does; any other tick just fills its dot.
   const didToday = () => {
     const r = later.tick(it.f, k);
+    import("./notify.js").then((n) => n.sync()).catch(() => {});   // today's week reminder isn't needed now
     if (!r.done || !lifter) return redraw();
     import("./draw.js").then(({ askFelt }) => askFelt(lifter, it.id, { mid: lifter.closest(".home-mid"), hide,
       onPick: (list) => {

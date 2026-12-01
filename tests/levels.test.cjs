@@ -1,7 +1,7 @@
 // Levels and what they open (alex 2026-11-25, thread "Rework levels and what unlocks when"): level 1 takes 6 points so a
 // full first day reaches level 2 as it ends; nobody already past level 1 goes down; Your days 2, weekly
 // recap 4, Cards 5, own card 6; a friend's invite link opens Friends at once; Your levels names every level with what it
-// opens; Crumbs is offered after the third evening and the tester invite after the second. Made-up data only.
+// opens; Crumbs is offered after the second evening and the tester invite after the second. Made-up data only.
 const { chromium } = require("playwright");
 const { serve, checker } = require("./helpers.cjs");
 
@@ -36,7 +36,7 @@ const { serve, checker } = require("./helpers.cjs");
     // Evenings: Crumbs waits for 3, the tester invite for 2.
     const eve = (n) => { s.days = {}; for (let i = 0; i < n; i++) s.days["2026-11-2" + i] = { mood: 3 }; };
     s.notes = {}; s.seen = {}; s.tester = {}; s.test = { on: false };
-    eve(2); o.crumbs2 = crumbs.offerOK(); o.invite1 = (eve(1), tester.inviteDue()); o.invite2 = (eve(2), tester.inviteDue());
+    eve(1); o.crumbs1 = crumbs.offerOK(); eve(2); o.crumbs2 = crumbs.offerOK(); o.invite1 = (eve(1), tester.inviteDue()); o.invite2 = (eve(2), tester.inviteDue());
     eve(3); o.crumbs3 = crumbs.offerOK();
     return o;
   });
@@ -47,7 +47,7 @@ const { serve, checker } = require("./helpers.cjs");
   check(r.friendsBefore && r.friendsAfter && r.friendsStrict && !r.daysStill, "Friends is open at level 1 for everyone (even with Dev tools' Real levels), and nothing else is");
   check(r.first === "Sunday 6 Dec", "the weekly recap's first Sunday is the first from day 7 (" + r.first + ")");
   check(r.steps.join("|") === "Your daily card|Your days|Weekly recap|Cards and Looks shelf|Make your own card|Something new", "Your levels names every level");
-  check(!r.crumbs2 && r.crumbs3, "Crumbs is offered after the third evening, not before");
+  check(!r.crumbs1 && r.crumbs2, "Crumbs is offered after the second evening, not before (the times question takes the third)");
   check(!r.invite1 && r.invite2, "the tester invite waits for the second evening");
 
   // The page itself: every step has its line, the recap says when, no "Always open" line.

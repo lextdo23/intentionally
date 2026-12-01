@@ -73,7 +73,8 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
 
   // ---- The last day: tick it, add today's photo ----
   await p.reload(); await p.waitForTimeout(2500); await quiet();
-  await p.click('.stack-top[aria-label^="Walk or jog"]', { force: true }); await p.waitForTimeout(1200);
+  // With no new card while a week card runs (one card at a time), the week card is already in front.
+  if (await p.$('.stack-top[aria-label^="Walk or jog"]')) { await p.click('.stack-top[aria-label^="Walk or jog"]', { force: true }); await p.waitForTimeout(1200); }
   check(/2 of 3 days/.test(await p.textContent(".stack-front")), "the card waits at 2 of 3 days");
   await p.click(".stack-front button.did", { force: true }); await p.waitForTimeout(1500);
   if (await p.$(".did-ask")) { await p.click(".did-ask .pill >> nth=0", { force: true }); await p.click(".did-ask .ok", { force: true }); await p.waitForTimeout(5000); }

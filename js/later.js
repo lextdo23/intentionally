@@ -87,10 +87,25 @@ export function stack(k = dayKey()) {
   }
   // The date that's today first, then the soonest dates, then week cards, then dates still to set, then invites
   // still waiting for an answer (they count toward the three on home; with no room they wait on the bell page).
-  const rank = (x) => (x.today ? 0 : x.ask ? 4 : x.when ? 1 : x.kind === "week" ? 2 : 3);
+  // One card at a time (alex 2026-12-01): a week card that's running is today's card, so it comes first of all.
+  const rank = (x) => (x.kind === "week" && !cardAt(k) ? -1 : x.today ? 0 : x.ask ? 4 : x.when ? 1 : x.kind === "week" ? 2 : 3);
   return out.sort((a, b) => rank(a) - rank(b) || (a.when || a.f).localeCompare(b.when || b.f)).slice(0, MAX_WAIT);
 }
 export const full = (k = dayKey()) => stack(k).length >= MAX_WAIT;
+// One card at a time (alex 2026-12-01, "it doesn't give you a card until that finishes up"): while a week card drawn
+// on an earlier day still runs (not all its days ticked, or finished today), no new card is drawn; it is today's card.
+// Set-a-date cards never hold the draw. Returns { f, id, n, ticks, tickedToday } or null.
+export function running(k = dayKey()) {
+  const days = store.get().days;
+  for (let back = 1; back < WEEK; back++) {
+    const f = addDays(k, -back), c = cardAt(f), kd = c && kindOf(c.id);
+    if (!kd || kd.k !== "week") continue;
+    const ticks = c.ticks || [], n = kd.n || 1;
+    if (ticks.length >= n && !ticks.includes(k)) continue;   // finished on an earlier day: tomorrow's draw is back
+    return { f, id: c.id, n, ticks, tickedToday: ticks.includes(k) };
+  }
+  return null;
+}
 
 // "When is it?": a date (from the drawn day up to 8 weeks ahead), or null for "Not set yet".
 export function setDate(f, when, from = "home") {

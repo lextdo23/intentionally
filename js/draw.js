@@ -15,9 +15,10 @@ import { bubble } from "./path.js";
 import { pickSteps, needsRepick, repickSteps } from "./pillars.js";
 import * as library from "./library.js";
 import { now } from "./clock.js";
+import * as when from "./when.js";
+import * as later from "./later.js";
 import * as firstday from "./firstday.js";
 import * as guide from "./guide.js";
-import * as later from "./later.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.
@@ -35,6 +36,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? 0 : ms));
 export function cardDue(k = dayKey()) {
   const d = store.get().days[k] || {};
   if (firstday.noCard(k)) return false;   // signed up after 8pm: the first card is tomorrow (js/firstday.js)
+  if (later.running(k)) return false;   // a week card is still running: it's today's card (alex 2026-12-01)
   return !d.rest && !(d.card && d.card.id) && d.mood == null && deck.dealable(k).length >= 3;
 }
 
@@ -119,12 +121,20 @@ function hand(st, dealIn) {
   const k = dayKey(), d = store.day(k);
   const stage = h("div.stage", { role: "group", "aria-label": "Today's three cards" });
   const hint = h("p.note.hand-hint", { "aria-live": "polite" });   // keeps its space, so the hand never moves when it fills
-  const keep = mainBtn("Keep this one", st.pick != null, () => {
+  const keepAs = (w, how) => {
+    if (st.pick == null || busy) return;
     const id = st.ids[st.pick];
+    st.when = w; st.whenHow = how;
     deck.passed(st.ids.filter((x) => x !== id));
     log("card_keep", { id: deck.tid(id), draw: d.card.hands.length });
     big(st, id);
-  });
+  };
+  const keep = mainBtn("Keep this one", st.pick != null, () => keepAs(null, "keep"));
+  // The hand always keeps with one "Keep this one" (alex 2026-12-01); when to do it is asked on the kept card.
+  const keepRow = h("div.when-keep");
+  const drawKeep = () => {
+    keepRow.replaceChildren(keep);
+  };
   const lastLine = h("p.note", null, "That's your last draw for today. Pick the closest fit.");
   const again = h("button.btn-quiet", { onclick: () => redraw() }, "Draw again");
   // Extras from boxes (js/boxes.js): one more draw, a rest day beyond this week's one, and Pick my own.
@@ -161,7 +171,10 @@ function hand(st, dealIn) {
   const palHere = () => { const p = together.palIn(k, d.card.hands.length - 1); return p && st.ids.includes(p.id) ? p : null; };
   const palBub = (e, still) => { const p = palHere(); if (p && e.dataset.id === String(p.id)) together.bubble(e, p.who, { still }); };
   const say = () => {
-    hint.textContent = !allUp() ? "Turn over all three cards" : st.pick == null ? (palHere() ? together.TOGETHER_HINT : "Tap a card to choose it") : "Keep it, or tap another";
+    drawKeep();
+    hint.textContent = !allUp() ? "Turn over all three cards" : st.pick == null ? (palHere() ? together.TOGETHER_HINT : "Tap a card to choose it")
+      // A week card stays today's card until it's done (alex 2026-12-01): no new card is drawn while it runs.
+      : later.isWeek(st.ids[st.pick]) ? "This stays your card until it's done." : "Keep it, or tap another";
   };
   // Day one (js/guide.js): the next face-down card lights after a pause (the middle one first), then once a card is
   // picked, Keep this one, after time to read it. Tapping another card moves the choice and Keep stays lit.
@@ -211,7 +224,7 @@ function hand(st, dealIn) {
   // Draw again, as one flowing move.
   const redraw = async () => {
     if (busy || d.card.hands.length >= allowed()) return;
-    busy = true; keep.setAttribute("aria-disabled", "true"); hint.textContent = "Shuffling…"; guide.clear();
+    busy = true; keep.setAttribute("aria-disabled", "true"); st.pick = null; drawKeep(); hint.textContent = "Shuffling…"; guide.clear();
     deck.passed(st.ids);
     stage.parentElement.querySelector(".pal-bub")?.remove();
     const { ids, pal } = together.forHand(k, deck.draw3(d.card.hands.flat(), k), d.card.hands.flat());
@@ -266,7 +279,7 @@ function hand(st, dealIn) {
     log("card_never", { id: deck.tid(id), r: deck.NOT_FOR_ME.findIndex((x) => x[0] === r) });
     const e = handEls[j];
     st.pick = null; handEls.forEach((x) => x.classList.remove("sel")); apply();
-    keep.setAttribute("aria-disabled", "true"); nfm.setAttribute("aria-disabled", "true");
+    keep.setAttribute("aria-disabled", "true"); nfm.setAttribute("aria-disabled", "true"); drawKeep();
     if (to) fill(e, to); else { e.classList.remove("up"); e.style.visibility = "hidden"; }
     if (!palHere()) stage.parentElement.querySelector(".pal-bub")?.remove();
     const undo = h("button.nfm-undo", { onclick: () => {
@@ -280,7 +293,8 @@ function hand(st, dealIn) {
   };
 
   row.append(d.card.hands.length >= allowed() ? outOfDraws() : again, nfm);
-  const foot = [keep, row, pickOwn];
+  drawKeep();
+  const foot = [keepRow, row, pickOwn];
   show(step(
     [roundBtn("close", "Not now", () => { log("card_later"); close(false); }), where("Today's card"), rest || spacer()],
     [h("h1.q.rise", null, "Pick one for today"), h("div.rise", null, stage), h("div.rise", null, hint), testerOn() ? h("p.note.rise", null, "Testers: thumbs up if a card fits your pillar and where you're at with it. One go per card.") : null],
@@ -330,26 +344,20 @@ function big(st, id, { own = false } = {}) {
   const fit = getComputedStyle(document.getElementById("home")).getPropertyValue("--fit") || 1;
   let face = own ? cardEl(id, { big: true, tag: "div" }) : homeCard(id, { state: "up" }); if (own) face.classList.add("up");
   const holder = own ? h("div.big-holder", null, face) : h("div.kept-holder", { style: { "--fit": fit } }, face);
+  // "I'll do it at [the next time ↕]" above Done (alex 2026-12-01), once their times are set; "Make it smaller" is gone
+  // for now (alex 2026-12-01: may come back).
   const helpers = h("div.helpers");
-  const draw = () => {
-    if (own) return;
-    helpers.replaceChildren(...[
-      deck.canShrink(id) ? h("button.btn-pill", { onclick: () => {
-        const from = id, to = deck.smaller(id, st.ids); if (!to) return;
-        id = to; st.ids[st.pick] = to; d.card.smaller = from; store.save(); log("card_smaller", { from, to });
-        swap();
-      } }, "Make it smaller") : null].filter(Boolean));
+  if (!own) { st.when = when.preset(id, k); st.whenHow = "keep"; }
+  const drawWhen = () => {
+    const el = own ? null : when.line(k, when.asWhen(st.when, k), (w) => { st.when = w; st.whenHow = "pick"; drawWhen(); });
+    helpers.replaceChildren(...(el ? [el] : []));
   };
-  const swap = () => {
-    if (reduceMotion()) { fill(face, id, true); draw(); return; }
-    face.classList.add("turning");
-    setTimeout(() => { if (own) fill(face, id, true); else { const f = homeCard(id, { state: "up" }); face.replaceWith(f); face = f; } draw(); face.classList.remove("turning"); }, 280);
-  };
-  draw();
+  drawWhen();
   const doneBtn = mainBtn("Done", true, () => {
     guide.kept();
     if (own) { if (!boxes.useExtra("pick")) return; d.card.own = true; deck.shown([id], k); log("card_keep", { id: deck.tid(id), draw: 0, own: 1 }); }
     d.card.id = id; d.card.at = Date.now(); together.kept(k, id, d.card); store.save(); deck.unsave(id);
+    if (st.when && !own) when.keep(k, st.when, st.whenHow);   // the time on "I'll do it at"
     // A copy of the card stays exactly where it is, above everything, so home can set it down in its place.
     if (!reduceMotion() && !own) {
       const r = face.getBoundingClientRect(), w = h("div.card-ghost", { style: { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" } });
@@ -361,9 +369,38 @@ function big(st, id, { own = false } = {}) {
   });
   show(step(
     [roundBtn("back", "Back to the three", () => hand(st, false)), where("Today's card"), spacer()],
-    [h("div.rise", null, holder), h("div.rise", null, helpers)],
-    [doneBtn, LIFELINE()]));
+    [h("div.rise", null, holder)],
+    [helpers, doneBtn, LIFELINE()]));
   guide.light(doneBtn, "kept", { wait: 5000, where: "flow" });   // day one: Done, after time to read the card
+}
+
+// A week card's day (alex 2026-12-01, one card at a time): while a week card runs there's nothing to draw, so after the
+// sleep check-in the week card comes up on the same "Today's card" screen as a kept card, with its days and "I'll do
+// it at [the next time ↕]" (a time for today only). Done sets it down on home, the same way a kept card is.
+export function weekDay(wk, done) {
+  const k = dayKey();
+  const fit = getComputedStyle(document.getElementById("home")).getPropertyValue("--fit") || 1;
+  const face = homeCard(wk.id, { state: "up", tag: wk.n > 1 ? `${wk.ticks.length} of ${wk.n} days` : "This week",
+    foot: (f) => f.append(wk.n > 1 ? h("span.st-dots.big", { "aria-label": `${wk.ticks.length} of ${wk.n} days` }, Array.from({ length: wk.n }, (_, i) => h(`i${i < wk.ticks.length ? ".on" : ""}`))) : h("span.size", null, "This week")) });
+  const holder = h("div.kept-holder", { style: { "--fit": fit } }, face);
+  let pick = (when.weekOf(k) || {}).when || when.preset(null, k, true), how = "keep";
+  const helpers = h("div.helpers");
+  const drawWhen = () => { const el = when.line(k, when.asWhen(pick, k), (w) => { pick = w; how = "pick"; drawWhen(); }); helpers.replaceChildren(...(el ? [el] : [])); };
+  drawWhen();
+  log("week_day", { id: deck.tid(wk.id), t: wk.ticks.length, n: wk.n });
+  show(step(
+    [spacer(), where("Today's card"), spacer()],
+    [h("div.rise", null, holder)],
+    [helpers, mainBtn("Done", true, () => {
+      if (pick) when.keepWeek(k, wk.f, pick, how);
+      if (!reduceMotion()) {
+        const r = face.getBoundingClientRect(), w = h("div.card-ghost", { style: { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" } });
+        const c = face.cloneNode(true); c.style.setProperty("--fit", fit);
+        w.append(c); document.body.append(w); keepTime(face, c);
+        face.style.visibility = "hidden"; handOff.kept = { w, c };
+      }
+      done();
+    }), LIFELINE()]));
 }
 
 // From home: draw today's card (when "Not now" was pressed after the sleep check-in).

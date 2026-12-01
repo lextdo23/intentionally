@@ -76,12 +76,37 @@ function nextAt(hhmm, done) {
 // Card reminders (alex 2026-11-17): up to two on a day you kept a card and haven't done it yet. "Lunch and after
 // work": 12:30pm, then 3 hours before your evening nudge. Kept the card after 12:30? Then 3 hours after keeping
 // it, and 3 hours after that. Never within an hour of the evening nudge, never on a rest day, and none at all
-// once the card is done. Only for people who have morning or evening nudges on.
+// once the card is done. Only for people who have morning or evening nudges on. A card kept for a moment (js/when.js)
+// gets one reminder 30 minutes after it instead, and a card kept for Now none.
+// Today's time for a running week card (js/when.js keepWeek), with whether today is already ticked. Read straight from
+// the days, so the charts' sums can load this file without the card screens.
+function weekToday(s, k) {
+  const w = (s.days[k] || {}).wk;
+  if (!w || !w.when || !w.f) return null;
+  const c = (s.days[w.f] || {}).card;
+  if (!c || !c.id) return null;
+  return { ...w, id: c.id, ticked: (c.ticks || []).includes(k) };
+}
 export function cardTimes(s = store.get(), at = Date.now(), evenIfDone = false) {
   const n = prefs(), k = dayKey(at), d = s.days[k] || {};
+  // A week card's day (alex 2026-12-01): one reminder a little after the time chosen for today, none once it's ticked.
+  const wk = weekToday(s, k);
+  if (wk && n.card.on && (n.am.on || n.pm.on) && !d.rest && d.mood == null) {
+    if (wk.ticked && !evenIfDone) return [];
+    if (wk.when === "now" || wk.wt == null) return [];
+    const x = keyDate(k); x.setHours(0, wk.wt + 30, 0, 0);
+    return [x.getTime()].filter((t) => t > at);
+  }
   if (!n.card.on || !(n.am.on || n.pm.on) || d.rest || !d.card || !d.card.id || (d.card.done && !evenIfDone)) return [];
   const on = (hhmm) => { const [h, m] = hhmm.split(":").map(Number), x = keyDate(k); x.setHours(h, m, 0, 0); let t = x.getTime(); if (h < 4) t += DAY; return t; };
   const eve = on(n.pm.on ? n.pm.t : "21:00"), lunch = on("12:30"), kept = d.card.at || at;
+  // Choosing when (alex 2026-11-28, js/when.js): a card kept for a moment gets one backup reminder 30 minutes after
+  // it, in place of the two fixed ones; a card kept for Now gets none. Before the evening nudge only.
+  if (d.card.when) {
+    if (d.card.when === "now" || d.card.wt == null) return [];
+    const x = keyDate(k); x.setHours(0, d.card.wt + 30, 0, 0);
+    return [x.getTime()].filter((t) => t > at && t < eve);
+  }
   const times = kept <= lunch ? [lunch, eve - 3 * HOUR] : [kept + 3 * HOUR, kept + 6 * HOUR];
   return times.filter((t) => t > at && t <= eve - HOUR);
 }
@@ -137,8 +162,9 @@ export function recapTimes(s = store.get(), at = Date.now(), evenIfDone = false)
 // It also knows when the card is done, so a ping that was already on its way when "I did it" was tapped stays quiet.
 async function keepCardPlan(s) {
   try {
-    const d = s.days[dayKey(Date.now())] || {}, c = d.card && d.card.id ? cardOf(d.card.id) : null, at = cardTimes(s, Date.now(), true);
-    await (await caches.open("nudge-plan")).put("card", new Response(JSON.stringify({ at, task: at.length && c ? c.text : "", done: !!(d.card && d.card.done) })));
+    const d = s.days[dayKey(Date.now())] || {}, wk = weekToday(s, dayKey(Date.now())), at = cardTimes(s, Date.now(), true);
+    const c = wk ? cardOf(wk.id) : d.card && d.card.id ? cardOf(d.card.id) : null;
+    await (await caches.open("nudge-plan")).put("card", new Response(JSON.stringify({ at, task: at.length && c ? c.text : "", done: wk ? wk.ticked : !!(d.card && d.card.done) })));
     await (await caches.open("nudge-plan")).put("wind", new Response(JSON.stringify({ at: windTimes(s) })));
     await (await caches.open("nudge-plan")).put("recap", new Response(JSON.stringify({ at: recapTimes(s, Date.now(), true) })));
     await (await caches.open("nudge-plan")).put("dates", new Response(JSON.stringify({ at: dateTimes(s) })));
