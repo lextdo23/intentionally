@@ -98,11 +98,22 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   check(!/I see you|You see them/.test(await post.locator(".mo-acts").textContent()) && await post.locator(".mo-see svg").count() === 1, "the sun has no words beside it (alex 2026-11-26)");
   await shot("c1-feed");
 
+  // ---- Names open profiles (alex 2026-12-01) ----
+  await post.locator(".mo-cap-text b").tap(); await p.waitForTimeout(1200);
+  check(/Sam/.test(await text(".fr-page")) && /@sam\.w/.test(await text(".fr-page")), "tapping the name before the caption opens Sam's profile");
+  await p.click('.fr-page [aria-label="Back"]'); await p.waitForTimeout(800);
+  await post.locator(".cm-last b").tap(); await p.waitForTimeout(1200);
+  check(/@josh_r/.test(await text(".fr-page")) && !(await p.$(".cm-sheet")), "tapping the name on the latest comment opens Josh's profile, not the comments");
+  await p.click('.fr-page [aria-label="Back"]'); await p.waitForTimeout(800);
   // ---- The Comments page ----
   await post.locator(".mo-talk").click(); await p.waitForTimeout(900);
   const pg = ".cm-sheet";
   const close = async () => { await p.click(".sheet-dim >> nth=-1", { position: { x: 200, y: 40 } }); await p.waitForTimeout(800); };
   check(/Comments/.test(await text(pg + " .cm-title")), "the bubble opens Comments, sliding up as a sheet over the feed");
+  await p.locator(pg + " .cm-row .cm-who b").first().tap(); await p.waitForTimeout(1300);
+  check(!!(await p.$(".fr-page")) && !(await p.$(".cm-sheet")) && /@josh_r/.test(await text(".fr-page")), "tapping a name in the Comments sheet slides it away and opens that profile");
+  await p.click('.fr-page [aria-label="Back"]'); await p.waitForTimeout(800);
+  await post.locator(".mo-talk").click(); await p.waitForTimeout(900);
   check(!!(await p.$("#friends .mo-post")) && !(await p.$(".fr-page")), "the feed stays behind it");
   check(await p.$eval(".cm-sheet", (e) => e.getBoundingClientRect().top) >= 932 * 0.39, "the sheet is short (about 60%), so the top of the screen stays in view");
   check(!/Took the long way/.test(await text(pg)) && /Love the long way/.test(await text(pg)) && !(await text(pg)).includes("Ana's words"), "just the comments Mia may see, no caption");
