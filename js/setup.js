@@ -253,7 +253,7 @@ function play(cards, glow, text, go) {
   const reduce = reduceMotion();
   cards.forEach((c, k) => {
     const y = -k * 0.8, j = k - (N - FANN), a = ((-27 + j * 9) * Math.PI) / 180;
-    const end = j >= 0 ? [D, Math.sin(a) * 210, (1 - Math.cos(a)) * 210 + 6, -27 + j * 9, 1] : [D, 0, 6 + y, 0, 1];
+    const end = j >= 0 ? [D, Math.sin(a) * 210, (1 - Math.cos(a)) * 210 + 6, -27 + j * 9, 1] : [D, 0, 6, 0, 1];
     if (reduce) { c.style.transform = T(...end.slice(1)); return; }
     // Dealt one after another, each from a slightly different angle, landing at its own angle (a messy pile).
     const t = BASE + k * 70, r0 = ((k * 37) % 11) - 5, land = r0 * 1.8, dx = r0 * 2;
