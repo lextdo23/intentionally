@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { log } from "./tester.js";
 import { roundBtn } from "./ui.js";
 import * as photos from "./photos.js";
+import * as ideas from "./photo-ideas.js";
 
 const ico = (d, fill) => h("svg", { width: "22", height: "22", viewBox: "0 0 24 24", fill: fill ? "currentColor" : "none", stroke: fill ? "none" : "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, ...d.map(([t, a]) => h(t, a)));
 const FLIP = [["path", { d: "M4 9a8 8 0 0 1 14.3-3.3L20 7.5M20 4v3.5h-3.5" }], ["path", { d: "M20 15a8 8 0 0 1-14.3 3.3L4 16.5M4 20v-3.5h3.5" }]];
@@ -32,7 +33,9 @@ export function openCamera(k, { onSaved, onClosed } = {}) {
   const top = h("div.cam-top", null, x, h("div", { style: { display: "flex", gap: "8px" } }, layer ? txt : null, flip));
   const lib = h("button.round.cam-lib", { "aria-label": "Pick from your photos", onclick: () => file.click() }, ico(LIB));
   const shutter = h("button.cam-shutter", { "aria-label": "Take the photo", onclick: take });
-  const shoot = h("div.cam-bar", null, lib, shutter, h("span.cam-gap"));
+  // What to photograph, one quiet line above the shutter (alex 2026-12-01; js/photo-ideas.js). Gone once a photo is taken.
+  const cardId = photos.cardIdOf(k), kind = ideas.kindOf(cardId) || "any";
+  const shoot = h("div.cam-bar", null, h("p.cam-idea", null, ideas.lineFor(cardId)), lib, shutter, h("span.cam-gap"));
   const use = h("button.btn-main", { onclick: keep }, "Use this photo");
   const again = h("button.btn-soft", { onclick: retake }, "Retake");
   const after = h("div.cam-after", { hidden: true }, use, again);
@@ -94,7 +97,7 @@ export function openCamera(k, { onSaved, onClosed } = {}) {
   async function keep() {
     if (!shot) return;
     use.disabled = true;
-    try { await photos.save(k, shot, { src, words: wordsOn }); }
+    try { await photos.save(k, shot, { src, words: wordsOn }); log("photo_idea", kind); }
     catch { use.disabled = false; use.textContent = "Couldn't save. Try again"; return; }
     onClosed = null; close();
     onSaved && onSaved();

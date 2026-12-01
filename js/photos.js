@@ -240,7 +240,8 @@ const longDay = (k) => { const d = keyDate(dayOf(k)); return `${DAY_NAME[d.getDa
 const MONTH_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dayWord = (m) => `${/^[AEIOU]/.test(MOODS[m]) ? "An" : "A"} ${MOODS[m].toLowerCase()} day`;
 // A second photo shows the card it belongs to (from the day that card was drawn).
-const cardOf = (k) => { const d = store.get().days[fromOf(k) || dayOf(k)] || {}; return d.card && d.card.id ? deck.card(d.card.id) : null; };
+export const cardIdOf = (k) => { const d = store.get().days[fromOf(k) || dayOf(k)] || {}; return d.card && d.card.id ? d.card.id : null; };
+const cardOf = (k) => { const id = cardIdOf(k); return id ? deck.card(id) : null; };
 
 // The card's words as a layer over a photo: pillar and date, then the task. Never part of the picture itself.
 export function words(k) {
@@ -443,15 +444,15 @@ export function firstNote() {
   const st = store.get(); st.ph = st.ph || {};
   if (st.ph.noted) return;
   st.ph.noted = 1; store.save();
+  // "A photo a day" (alex 2026-12-01): why to take one, then where it lives.
   openSheet((panel, close) => {
     panel.append(
-      ...(backedUp()
-        ? [h("h2", null, "Your photos are backed up"),
-          h("p.update-text", null, "Each day's photo goes to your account, privately, so a new phone gets them back. Only you can see them, and nothing is kept but the picture."),
-          h("p.update-text", null, "You can turn this off in Settings.")]
-        : [h("h2", null, "Your photos stay on this phone"),
-          h("p.update-text", null, "They're never sent anywhere. If you delete Daydeck, they go with it."),
-          h("p.update-text", null, "Keep Daydeck on your Home Screen so your iPhone keeps them safe. Settings has Save my photos if you want copies.")]),
+      h("h2", null, "A photo a day"),
+      h("p.update-text", null, "Each photo becomes a page in Your photos, so you can look back and see your days add up."),
+      h("p.update-text", null, "It doesn't have to be the card. Anything from today counts: where you were, what you saw, who you were with."),
+      h("p.update-text", null, backedUp()
+        ? "Only you see them, unless you share one. They're backed up to your account, privately, and you can turn that off in Settings."
+        : "Only you see them, unless you share one. They stay on this phone, so keep Daydeck on your Home Screen. Settings has Save my photos if you want copies."),
       h("button.btn-main", { onclick: () => close("done") }, "Got it"));
   }, { label: "Your photos" });
 }

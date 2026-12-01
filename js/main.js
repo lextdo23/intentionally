@@ -389,7 +389,7 @@ function render(moment) {
   let card = null;
   const felt = c && c.felt || [];
   const ph = { photo: k, develop: moment === "photo", turn: turnPh }; turnPh = false;
-  if (c) card = homeCard(c.id, ended ? { state: did ? "done" : "skip", felt, ...ph } : did ? { state: "done", flip: moment === "did", felt, onCam: cam, ...ph } : { state: "up", onDid: markDid, onCam: cam, photo: k });
+  if (c) card = homeCard(c.id, ended ? { state: did ? "done" : "skip", felt, ...(did ? { onCam: cam } : {}), ...ph } : did ? { state: "done", flip: moment === "did", felt, onCam: cam, ...ph } : { state: "up", onDid: markDid, onCam: cam, photo: k });
   // Signed up after 8pm: tomorrow's card waits face down, dated tomorrow once today is ended, and a tap does nothing.
   else if (late && !today.rest) card = homeCard(null, { state: "down", date: ended ? keyDate(addDays(k, 1)).getTime() : null });
   else if (!today.rest && !ended && !later.running(k) && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
@@ -416,7 +416,6 @@ function render(moment) {
   if (offer) photos.offered(k);
   // "Add a photo" lives in the card now (alex 2026-11-30): the camera stays in the done card's foot. While the photo is
   // still being offered, "Share with friends" waits, as before.
-  const addPhoto = null;
   // "Share with friends" (social step 3): quiet, under a done card or a rest day, once there's a friend to share with.
   // Never a pop-up; the photo offer goes first when both could show.
   const shareOK = (testOn || levels.isOpen("friends")) && friends.canShare() && (did || today.rest) && moments.canShareDay(k) && !offer;
@@ -480,7 +479,11 @@ function render(moment) {
   // Cards (level 5) sits in its corner from day one too: an empty dashed ring until it opens.
   const cardsOpen = testOn || levels.isOpen("library");
   const left = cardsOpen ? roundBtn("cards", "Cards", () => library.openCards(() => render())) : notYetBtn("cards", "library");
-  const right = h("div.dd-right", null, roundBtn("photos", "Your photos", () => photos.openPhotos(() => render())));
+  // Your photos shows the latest photo (alex 2026-12-01, thread "Add tutorial steps for new features"); the icon until
+  // there is one. Each new photo flies into it from the card (flyPhoto).
+  const phBtn = roundBtn("photos", "Your photos", () => photos.openPhotos(() => render())), latest = photos.keys()[0];
+  if (latest) { phBtn.classList.add("ph-latest"); phBtn.replaceChildren(photos.img(latest, "thumb")); }
+  const right = h("div.dd-right", null, phBtn);
   home.replaceChildren(
     h("div.dd-head", null, left, mark, right),
     levelRow(lvNew),
@@ -497,6 +500,7 @@ function render(moment) {
   if (moment === "sleep" && handOff.kept) landCard();   // a week card's day: it was shown after the check-in, then set down here
   else if (moment === "sleep") riseCard();   // back from the sleep check-in: the card rises out of the glow
   if (moment === "card") landCard();    // Done on the kept card: it's set down in its place
+  if (moment === "photo" && card) flyPhoto(card, phBtn, k);
   if (moment === "card" && together.sheetDue(k)) palSheetWhenFree(k);   // day 2: "Some mornings, you'll both draw the same card"
   look = lookNow();
 
@@ -525,11 +529,33 @@ function render(moment) {
   if (c) ["flip", "keep", "kept"].forEach(guide.done);
   if (did) guide.done("did");
   if (ended) guide.done("end");
+  if (c && photos.has(k)) guide.done("photo");   // a day that already has a photo
   const label = main.textContent.trim();
   if (!ended && (label === "Start your day" || label === "Draw your card")) guide.light(main, "start");
   else if (c && !did && !ended && frontF === null && guide.keptBefore()) guide.light(() => card && card.querySelector(".did"), "did");
-  else if (landed && addPhoto) guide.light(addPhoto, "photo", { dim: false, wait: 400, breaths: 3 });
+  // The camera on the done card (alex 2026-12-01, thread "Add tutorial steps for new features"): as the done card
+  // lands, it breathes and the rest dims until a tap.
+  else if (landed && did && !ended) guide.light(() => card && card.querySelector(".card-cam"), "photo", { wait: 1200 });
   else if (!ended && label === "End your day" && (hr >= 18 || hr < 4)) guide.light(main, "end");
+}
+
+// A new photo (alex 2026-12-01): it turns onto the card, then a copy flies up into Your photos, which gives a little
+// bounce and shows it from then on. Every photo, not just the first. Reduce motion: it's just there.
+function flyPhoto(from, to, k) {
+  if (reduceMotion()) return;
+  const im = to.querySelector("img"); if (im) im.style.opacity = "0";
+  const back = () => { if (im) im.style.opacity = ""; };
+  setTimeout(() => {
+    if (!from.isConnected || !to.isConnected) return back();
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    const f = photos.img(k, "thumb", { class: "ph-fly" });
+    Object.assign(f.style, { left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px" });
+    document.body.append(f);
+    const go = f.animate([{ left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px", borderRadius: "16px" },
+      { left: b.left + "px", top: b.top + "px", width: b.width + "px", height: b.height + "px", borderRadius: b.width / 2 + "px" }],
+    { duration: 700, easing: "cubic-bezier(.55, 0, .2, 1)", fill: "forwards" });
+    go.onfinish = () => { back(); f.remove(); to.animate([{ transform: "scale(1)" }, { transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 420, easing: "ease-out" }); };
+  }, 1600);
 }
 
 function changeToday() {

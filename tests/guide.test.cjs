@@ -109,11 +109,15 @@ const pillars = [{ name: "Friends", mindsets: ["I feel lonely"] }, { name: "Rest
     const f = await lit(p);
     check(f && !f.dim && await over(p, ".did-ask .ok"), "a word picked: Done lights after 5 seconds, no dim");
     await p.click(".did-ask .ok"); await p.clock.runFor(1500);
-    // As the done card lands: Add a photo breathes three times, no dim, then stops by itself.
+    // As the done card lands: the camera on the card breathes and the rest dims, until a tap (alex 2026-12-01).
     const ph = await lit(p);
-    check(ph && !ph.dim && await over(p, "#home .add-photo"), "the card lands: Add a photo lights, no dim");
-    await p.clock.runFor(7600);
-    check(!(await lit(p)) && (await state(p)).photo === 1, "then it stops by itself, for good");
+    check(ph && ph.dim && await over(p, "#home .home-card .card-cam"), "the card lands: the camera on the card lights, with the dim");
+    await p.clock.runFor(9000);
+    check(!!(await lit(p)), "it stays lit until a tap");
+    await p.evaluate(() => { document.querySelectorAll(".tip-layer").forEach((t) => t.remove()); });
+    await p.click("#home .home-card .card-cam"); await p.clock.runFor(600);
+    if (await p.$(".cam")) { await p.click(".cam .round[aria-label='Close the camera']"); await p.clock.runFor(600); }
+    check(!(await lit(p)) && (await state(p)).photo === 1, "tapping the camera clears it, for good");
     await ctx.close(); }
 
   // 5. The evening: End your day lights on the first open after 6pm.
