@@ -88,9 +88,14 @@ const pillars = [{ name: "Friends", mindsets: ["I feel lonely"] }, { name: "Rest
     check(!!(await lit(p)), "switching cards moves the choice; Keep this one stays lit");
     await p.getByRole("button", { name: "Keep this one" }).click(); await p.clock.runFor(1000);
     check(!(await lit(p)) && (await state(p)).keep === 1, "pressing Keep this one ends it");
-    await p.clock.runFor(4200);
+    await p.clock.runFor(1000);
+    const wl = await lit(p);
+    check(wl && wl.dim && await over(p, ".when-box"), "on the kept card, the time (I'll do it at) lights first, with the dim");
+    await tapAt(p, 215, 150);
+    check(!(await lit(p)) && (await state(p)).when === 1, "a tap clears it, for good");
+    await p.clock.runFor(5200);
     const d = await lit(p);
-    check(d && d.dim, "on the kept card, Done lights after 5 seconds, with the dim");
+    check(d && d.dim, "then Done lights after 5 seconds, with the dim");
     await p.getByRole("button", { name: "Done" }).click(); await p.clock.runFor(3000);
     const g = await state(p);
     check(g.keptAt > 0 && !(await lit(p)), "Done keeps the card (and remembers when)");

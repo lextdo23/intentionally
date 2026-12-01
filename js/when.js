@@ -22,14 +22,21 @@ export const MOMENTS = [
 const own = () => ((store.get().when || {}).own || []);
 // A moment from the list, or one of their own ("Walking dogs", up to 12 letters, alex 2026-12-01).
 const byId = (id) => MOMENTS.find((m) => m.id === id) || own().find((o) => o.id === id);
-export const AFTER = 30;   // the backup reminder comes this many minutes after the moment
+export const AFTER = 10;   // the backup reminder comes this many minutes after the moment
 const mins = (hhmm) => { const [a, b] = String(hhmm).split(":").map(Number); return a * 60 + b; };
 const nowMins = () => { const d = new Date(now()); return d.getHours() * 60 + d.getMinutes(); };
 
 // s.when = { wd: { lunch: "12:30", … }, we: { … }, asked: 1 }. Weekend = Saturday and Sunday.
 export const data = () => store.get().when || null;
-export const isSet = () => { const w = data(); return !!(w && (Object.keys(w.wd || {}).length || Object.keys(w.we || {}).length)); };
-export const setOf = (k = dayKey()) => { const w = data() || {}, day = keyDate(k).getDay(); return (day === 0 || day === 6 ? w.we : w.wd) || {}; };
+// Everyone starts with the three common times on, weekdays and weekends (alex 2026-12-01: "from day one"); their own
+// choices replace them as soon as they change anything (Settings, or Change your times).
+const DEFAULT = () => ({ lunch: "12:30", work: "17:30", dinner: "19:30" });
+export const isSet = () => true;
+export const setOf = (k = dayKey()) => {
+  const w = data() || {}, day = keyDate(k).getDay(), we = day === 0 || day === 6;
+  const mine = we ? (w.we || w.wd) : w.wd;
+  return mine || DEFAULT();
+};
 export const nameOf = (id, short = false) => (id === "now" ? "Now" : byId(id) ? (short && byId(id).short) || byId(id).name : "");
 // The rough time of a moment today: their own, else the list's.
 export const timeOf = (id, k = dayKey()) => setOf(k)[id] || (byId(id) ? byId(id).t : null) || "12:00";
@@ -143,14 +150,12 @@ export function weekLine(k, f, redraw) {
 // the three most common times show to start, switched on; "Add your own" adds one (a name up to 12 letters).
 export const COMMON = ["lunch", "work", "dinner"];
 export const OWN_MAX = 12;
-export const offerOK = () => { const w = data(); return !isSet() && !(w && w.asked) && Object.values(store.get().days || {}).filter((d) => d && d.mood != null).length >= 3; };
+export const offerOK = () => false;   // no separate question any more (alex 2026-12-01): the times are there from day one
 export function setup(onDone, from = "offer") {
   const s = store.get(), w = s.when = s.when || {};
-  const first = !isSet();
   w.asked = 1; store.save();
-  // Starting out, the three common times are switched on (alex 2026-12-01).
-  const draft = { wd: { ...(w.wd || {}) }, we: { ...(w.we || {}) }, own: (w.own || []).map((o) => ({ ...o })) };
-  if (first) COMMON.forEach((id) => { draft.wd[id] = draft.wd[id] || byId(id).t; draft.we[id] = draft.we[id] || byId(id).t; });
+  // What they have now: their own times, else the three common ones (alex 2026-12-01).
+  const draft = { wd: { ...(w.wd || DEFAULT()) }, we: { ...(w.we || w.wd || DEFAULT()) }, own: (w.own || []).map((o) => ({ ...o })) };
   let tab = "wd", adding = false;
   openSheet((panel, close) => {
     const body = h("div.when-day");

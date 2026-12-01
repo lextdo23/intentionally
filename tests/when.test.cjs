@@ -1,5 +1,5 @@
 // Choosing when (js/when.js, js/card-when.js, alex 2026-11-28): every live card has a when tag; "Keep it for" offers
-// their next 3 moments plus Now; tagged cards skip it; one backup reminder 30 minutes after the moment replaces the fixed
+// their next 3 moments plus Now; tagged cards skip it; one backup reminder 10 minutes after the moment replaces the fixed
 // card reminders, none for Now; End your day asks "Still got a minute?" once the moment has passed. No browser needed.
 const path = require("path");
 const { checker } = require("./helpers.cjs");
@@ -26,11 +26,11 @@ const { checker } = require("./helpers.cjs");
   // Asked after the third End your day (alex 2026-12-01), so the first nights stay quiet; Crumbs is offered on the second.
   { const s0 = store.get(), y = util.addDays(util.dayKey(), -1), y2 = util.addDays(util.dayKey(), -2), y3 = util.addDays(util.dayKey(), -3);
     s0.when = {}; s0.days = { [y]: { mood: 4 }, [y2]: { mood: 4 } }; store.save();
-    check(!when.offerOK(), "two evenings done: times aren't asked yet");
+    check(!when.offerOK(), "two evenings done: times aren't asked");
     const crumbs = await J("crumbs.js");
     check(crumbs.offerOK(), "two evenings done: Crumbs is offered");
     s0.days[y3] = { mood: 4 }; store.save();
-    check(when.offerOK(), "three evenings done: times are asked"); s0.days = {}; store.save(); }
+    check(!when.offerOK() && when.isSet() && Object.keys(when.setOf()).join() === "lunch,work,dinner", "three evenings done: nothing is asked; the three common times are already on"); s0.days = {}; store.save(); }
 
   // Moments: the next three still ahead, earliest first, then Now.
   const s = store.get(), d = new Date(), at = d.getHours() * 60 + d.getMinutes();
@@ -54,9 +54,9 @@ const { checker } = require("./helpers.cjs");
   s.days[k] = { sleep: { bed: 1380, wake: 420, rested: 2, tags: [] }, card: { id: 9, at: Date.now() } };
   when.keep(k, "lunch", "keep");
   const c = s.days[k].card, T = notify.cardTimes(s, Date.now());
-  const exp = new Date(util.keyDate(k)); exp.setHours(0, c.wt + 30, 0, 0);
+  const exp = new Date(util.keyDate(k)); exp.setHours(0, c.wt + 10, 0, 0);
   check(c.when === "lunch" && c.wt != null, "the choice is kept on today's card");
-  check(T.length <= 1 && (T.length === 0 || T[0] === exp.getTime()), "one reminder, 30 minutes after the moment, in place of the fixed ones");
+  check(T.length <= 1 && (T.length === 0 || T[0] === exp.getTime()), "one reminder, 10 minutes after the moment, in place of the fixed ones");
   when.keep(k, "now", "change");
   check(notify.cardTimes(s, Date.now()).length === 0, "kept for Now: no reminder");
 
@@ -69,7 +69,7 @@ const { checker } = require("./helpers.cjs");
     const wk = later.running(k);
     check(wk && wk.f === y && !wk.tickedToday && !draw.cardDue(k), "a running week card holds the morning draw");
     when.keepWeek(k, y, "lunch", "keep");
-    const T2 = notify.cardTimes(s1, Date.now()), e2 = new Date(util.keyDate(k)); e2.setHours(0, s1.days[k].wk.wt + 30, 0, 0);
+    const T2 = notify.cardTimes(s1, Date.now()), e2 = new Date(util.keyDate(k)); e2.setHours(0, s1.days[k].wk.wt + 10, 0, 0);
     check(T2.length <= 1 && (T2.length === 0 || T2[0] === e2.getTime()), "a week card's day: one reminder after today's time");
     s1.days[y].card.ticks.push(k); store.save();
     check(notify.cardTimes(s1, Date.now()).length === 0, "ticked today: no reminder");
