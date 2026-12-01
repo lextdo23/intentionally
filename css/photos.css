@@ -123,3 +123,9 @@
 .ph-more { touch-action: pan-y; }
 .wr-fan .dc .fc.ph .tk { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .wr-fan .dc.one .fc.ph .tk { font-size: 20px; }
+/* A card's photos (alex 2026-12-01): once a week card's last day is ticked, its photos sit small and overlapping in the
+   foot, in place of the camera; a tap still changes today's. */
+.home-card .card-cam.card-minis { width: auto; height: 24px; border-radius: 6px; background: none; overflow: visible; gap: 0; }
+.home-card .card-mini { width: 17px; height: 22px; border-radius: 4px; overflow: hidden; background: #2a2b2f; box-shadow: 0 0 0 1.5px #19191c; flex: none; }
+.home-card .card-mini + .card-mini { margin-left: -8px; }
+.home-card .card-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }

@@ -12,6 +12,10 @@
 // Photos (2026-11-21): a shared moment can be the day's photo (photos first, alex). The phone shrinks and cleans it
 // (nothing but the picture) before it's sent; it's kept here with the moment, and only the owner and their friends
 // can fetch it. It goes when the moment is removed, or with the account. (Backing up every photo is separate.)
+// A card's photos together (alex 2026-12-01): a card that runs over several days ("Walk or jog on three days this
+// week") can have a photo each day, and once it's done they can be shared as one moment (kind "photos", item
+// "s<the day it was drawn>"), up to 7. The first photo is kept like any shared photo; the rest under "<moment>:1",
+// "<moment>:2" and so on, so each is fetched on its own as friends swipe. They all go with the moment.
 // Profile photos (alex 2026-11-22): a photo picture is shown to friends too. The phone sends a small square (240 by
 // 240, cleaned: nothing but the picture); it's kept here and only you, your friends, and someone you've asked to be
 // friends can fetch it. Everyone else sees the smile. Picking a little one, or deleting the account, removes it.
@@ -54,7 +58,7 @@ export const PINGS = { gap: HOUR, quietFrom: 22, quietTo: 8, ttl: 6 * HOUR, bund
 // Paced by kind (alex 2026-11-28, research: bundling lowers stress, people value what's aimed at them): requests,
 // comments, replies and shared dates come as soon as the rules allow; friends' new moments and "I see you"s wait for
 // one of two bundles a day (1pm and 7pm where that phone is). Whatever is waiting goes in the same notification.
-export const LIMITS = { newAcct: 3 * DAY, friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000 };
+export const LIMITS = { newAcct: 3 * DAY, friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000, set: 7, setBytes: 1400000 };
 const PICS = ["flower", "smile", "frog", "cat", "bunny", "bear", "chick", "sprout"];
 const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"];
 // The one person suggested to someone who found Daydeck on their own (alex 2026-11-28): alex, who made it.
@@ -105,6 +109,7 @@ export function friendTables(sql) {
     CREATE TABLE IF NOT EXISTS mphotos (moment TEXT PRIMARY KEY, data TEXT);
     CREATE TABLE IF NOT EXISTS faces (user TEXT PRIMARY KEY, data TEXT, v INTEGER);
     CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, reporter TEXT, who TEXT, moment TEXT, why TEXT, note TEXT, snap TEXT, photo TEXT, at INTEGER, state TEXT, done INTEGER);
+    CREATE TABLE IF NOT EXISTS rphotos (report TEXT, i INTEGER, data TEXT, PRIMARY KEY (report, i));
     CREATE TABLE IF NOT EXISTS mheld (moment TEXT PRIMARY KEY, at INTEGER);
     CREATE TABLE IF NOT EXISTS paused (user TEXT PRIMARY KEY, at INTEGER);
     CREATE TABLE IF NOT EXISTS mailed (k TEXT PRIMARY KEY, at INTEGER);
@@ -162,7 +167,7 @@ export async function friendRoutes(req, path, body, b, token, reply) {
     // A shared photo says how big it is (X-Size, before any compression on the way), so the phone can close its
     // loading ring as the photo arrives (alex 2026-11-27).
     case "GET /a/f/photo": {
-      const r = await b.mPhoto(token, q.get("id") || "");
+      const r = await b.mPhoto(token, q.get("id") || "", Number(q.get("i")) || 0);
       if (r && r.error) return reply(r, r.status || 400);
       return reply(r, 200, { "X-Size": String(new TextEncoder().encode(JSON.stringify(r)).length), "Access-Control-Expose-Headers": "X-Size" });
     }
@@ -489,12 +494,12 @@ export const friendMethods = {
   // What a moment may hold. Anything else is dropped; words are tidied like names.
   mClean(body) {
     const day = String(body.day || ""), item = String(body.item || "");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^(card|rest|photo|week|o\d{1,5}|l[a-z0-9]{10}|\d{1,5})$/.test(item)) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^(card|rest|photo|week|o\d{1,5}|l[a-z0-9]{10}|\d{1,5}|s\d{8})$/.test(item)) return null;
     // week (alex 2026-11-23): the weekly recap's card, shared to your profile as a picture; day is the week's Monday.
-    const kind = ["card", "own", "rest", "photo", "week"].includes(body.kind) ? body.kind : null;
-    if (!kind || (kind === "photo") !== (item === "photo") || (kind === "week") !== (item === "week")) return null;
+    const kind = ["card", "own", "rest", "photo", "week", "photos"].includes(body.kind) ? body.kind : null;
+    if (!kind || (kind === "photo") !== (item === "photo") || (kind === "week") !== (item === "week") || (kind === "photos") !== /^s\d{8}$/.test(item)) return null;
     const text = tidyText(body.text, LIMITS.text), pillar = tidyText(body.pillar, 30), cap = tidyText(body.cap, LIMITS.caption);
-    if ((kind === "card" || kind === "own") && !text) return null;
+    if ((kind === "card" || kind === "own" || kind === "photos") && !text) return null;
     const col = TINTS.includes(body.col) ? body.col : null;
     const status = ["Done", "Rested", ""].includes(body.status) ? body.status : "";
     const mood = MOOD_WORDS.includes(body.mood) ? body.mood : null;
@@ -503,12 +508,29 @@ export const friendMethods = {
     // An edit (alex 2026-11-27) may leave the photo out to keep the one already shared.
     let photo = null;
     if (kind === "photo" || kind === "week") { photo = body.photo == null && body.edit ? null : photoOK(body.photo); if (!photo && !body.edit) return null; }
+    // A card's photos (alex 2026-12-01): 1 to 7, each checked like any photo, with which day of the card each was
+    // (1 to 7) and how many days the card ran. An edit may leave them out to keep the ones already shared.
+    let set = null, setAt = null, setOf = null;
+    if (kind === "photos") {
+      setOf = Number.isInteger(body.of) && body.of >= 1 && body.of <= LIMITS.set ? body.of : null;
+      if (body.photos == null && body.edit) set = null;
+      else {
+        if (!Array.isArray(body.photos) || !body.photos.length || body.photos.length > LIMITS.set || !setOf) return null;
+        set = body.photos.map(photoOK);
+        if (set.some((x) => !x) || set.reduce((t, x) => t + x.length, 0) > LIMITS.setBytes) return null;   // all together fit in one request
+        const at = Array.isArray(body.days) ? body.days : [];
+        if (at.length !== set.length || at.some((d, i) => !Number.isInteger(d) || d < 1 || d > setOf || (i && d <= at[i - 1]))) return null;
+        setAt = at;
+      }
+    }
     // A photo's card can sit at the bottom instead of the top, and how it was framed (move and zoom) comes back when edited.
     const pos = kind === "photo" && text && body.pos === "bottom" ? "bottom" : null;
     const num = (v, lo, hi) => (typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 1000) / 1000)) : null);
     const c = kind === "photo" && body.crop && typeof body.crop === "object" ? body.crop : null;
     const crop = c && num(c.z, 1, 4) != null ? { x: num(c.x, 0, 1) ?? 0.5, y: num(c.y, 0, 1) ?? 0.5, z: num(c.z, 1, 4) } : null;
-    return { day, item, photo, edit: !!body.edit, data: { kind, text, pillar, col, status, cap, mood, feel, ph: kind === "photo" || kind === "week", look, pos, crop } };
+    const data = { kind, text, pillar, col, status, cap, mood, feel, ph: kind === "photo" || kind === "week" || kind === "photos", look, pos, crop };
+    if (kind === "photos") Object.assign(data, { status: "Done", n: set ? set.length : null, days: setAt, of: setOf });
+    return { day, item, photo: set ? set[0] : photo, set, edit: !!body.edit, data };
   },
   mOut(row, meId, owner, extra = {}) {
     // Who said "I see you": the person who shared sees everyone; others see only themselves and their own friends.
@@ -525,16 +547,22 @@ export const friendMethods = {
     const me = g.u, m = this.mClean(body || {});
     if (!m) return { error: "bad_moment" };
     if (this.one("SELECT 1 AS x FROM paused WHERE user = ?", me.id)) return { error: "paused" };
-    const t = Date.now(), had = this.one("SELECT id, at FROM moments WHERE owner = ? AND day = ? AND item = ?", me.id, m.day, m.item);
+    const t = Date.now(), had = this.one("SELECT id, at, data FROM moments WHERE owner = ? AND day = ? AND item = ?", me.id, m.day, m.item);
     // Editing (alex 2026-11-27): only a moment that's still there; it keeps its time, place in the feed, "I see you"s and
     // comments, and friends aren't told. Without a new photo it keeps the one it has.
     if (m.edit && !had) return { error: "not_found", status: 404 };
     if (m.data.ph && !m.photo && !this.one("SELECT 1 AS x FROM mphotos WHERE moment = ?", had.id)) return { error: "bad_moment" };
+    // A card's photos edited without sending them again keep the ones already shared, with their days.
+    if (m.data.kind === "photos" && !m.set) { const old = JSON.parse(had.data || "{}"); Object.assign(m.data, { n: old.n || 1, days: old.days || [1], of: m.data.of || old.of || 1 }); }
     if (!had && this.one("SELECT COUNT(*) AS n FROM moments WHERE owner = ? AND at > ?", me.id, t - DAY).n >= LIMITS.perDay) return { error: "too_many_shares" };
     const id = had ? had.id : this.newToken().slice(0, 16);
     // Sharing the same thing again updates it (and brings it back to the top), keeping its "I see you"s.
     this.sql.exec("INSERT OR REPLACE INTO moments (id, owner, day, item, data, at) VALUES (?, ?, ?, ?, ?, ?)", id, me.id, m.day, m.item, JSON.stringify(m.data), m.edit ? had.at : t);
     if (m.photo) this.sql.exec("INSERT OR REPLACE INTO mphotos (moment, data) VALUES (?, ?)", id, m.photo);
+    if (m.set) {
+      this.sql.exec("DELETE FROM mphotos WHERE substr(moment, 1, ?) = ?", id.length + 1, id + ":");
+      m.set.slice(1).forEach((ph, i) => this.sql.exec("INSERT OR REPLACE INTO mphotos (moment, data) VALUES (?, ?)", `${id}:${i + 1}`, ph));
+    }
     if (!had) await this.pQueue(me.id, id);   // a new moment, not an update: friends who asked get told (in time)
     return { ok: true, moment: this.mOut(this.one("SELECT * FROM moments WHERE id = ?", id), me.id, me), again: !!had };
   },
@@ -568,15 +596,17 @@ export const friendMethods = {
   mDrop(id) {
     this.sql.exec("DELETE FROM cheld WHERE comment IN (SELECT id FROM comments WHERE moment = ?)", id);
     for (const t of ["sees", "mphotos", "mheld", "comments"]) this.sql.exec(`DELETE FROM ${t} WHERE moment = ?`, id);
+    this.sql.exec("DELETE FROM mphotos WHERE substr(moment, 1, ?) = ?", id.length + 1, id + ":");   // the rest of a card's photos
     this.sql.exec("DELETE FROM moments WHERE id = ?", id);
     this.cTidy();
   },
   // A shared photo: only for its owner and their friends.
-  async mPhoto(token, id) {
+  async mPhoto(token, id, i = 0) {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, row = this.one("SELECT owner FROM moments WHERE id = ?", id);
     if (!row || (row.owner !== me.id && !this.fIsPal(me.id, row.owner))) return { error: "not_found", status: 404 };
-    const ph = this.one("SELECT data FROM mphotos WHERE moment = ?", id);
+    const n = Number.isInteger(i) && i > 0 && i < LIMITS.set ? i : 0;   // a card's photos: 0 is the first, then 1, 2…
+    const ph = this.one("SELECT data FROM mphotos WHERE moment = ?", n ? `${id}:${n}` : id);
     return ph ? { ok: true, data: ph.data } : { error: "not_found", status: 404 };
   },
   async mSee(token, id, undo) {
@@ -714,7 +744,7 @@ export const friendMethods = {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, why = REASONS.includes(body.why) ? body.why : null, note = tidyText(body.note, 300);
     if (!why) return { error: "bad_report" };
-    let who = null, moment = null, comment = null, snap = null, photo = null;
+    let who = null, moment = null, comment = null, snap = null, photo = null, extra = [];
     if (body.comment) {
       // A comment you can see that isn't yours: a copy of its words, and what it was said on.
       const c = this.one("SELECT * FROM comments WHERE id = ?", String(body.comment));
@@ -732,6 +762,7 @@ export const friendMethods = {
       if (!row || row.owner === me.id || !this.fIsPal(me.id, row.owner)) return { error: "not_found", status: 404 };
       who = row.owner; moment = row.id; snap = { day: row.day, ...JSON.parse(row.data) };
       const ph = this.one("SELECT data FROM mphotos WHERE moment = ?", row.id); photo = ph ? ph.data : null;
+      extra = this.rows("SELECT moment, data FROM mphotos WHERE substr(moment, 1, ?) = ? ORDER BY length(moment), moment", row.id.length + 1, row.id + ":").map((r) => r.data);   // a card's other photos
     } else {
       const them = this.fByName(String(body.username || ""));
       if (!them || them.id === me.id) return { error: "not_found", status: 404 };
@@ -744,6 +775,8 @@ export const friendMethods = {
     const id = had ? had.id : this.newToken().slice(0, 16), t = Date.now();
     this.sql.exec("INSERT OR REPLACE INTO reports (id, reporter, who, moment, comment, why, note, snap, photo, at, state, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL)",
       id, me.id, who, moment, comment, why, note, JSON.stringify(snap), photo, t);
+    this.sql.exec("DELETE FROM rphotos WHERE report = ?", id);
+    extra.forEach((ph, i) => this.sql.exec("INSERT INTO rphotos (report, i, data) VALUES (?, ?, ?)", id, i + 1, ph));
     // Three different people reporting the same moment: it's held back from feeds until alex looks.
     if (moment && this.one("SELECT COUNT(DISTINCT reporter) AS n FROM reports WHERE moment = ? AND state = 'open'", moment).n >= HOLD_AT)
       this.sql.exec("INSERT OR IGNORE INTO mheld (moment, at) VALUES (?, ?)", moment, t);
@@ -757,12 +790,13 @@ export const friendMethods = {
   // For alex (tester page, behind TESTER_KEY): open reports first, then those reviewed lately.
   rList() {
     this.sql.exec("DELETE FROM reports WHERE state != 'open' AND done < ?", Date.now() - KEEP_DONE);
+    this.sql.exec("DELETE FROM rphotos WHERE report NOT IN (SELECT id FROM reports WHERE state = 'open')");   // copies go once reviewed, like the first photo
     const name = (id) => { const u = this.one("SELECT name FROM users WHERE id = ?", id); return u ? u.name : null; };
     const out = (r) => ({ id: r.id, why: r.why, note: r.note || "", at: r.at, state: r.state, done: r.done, moment: r.moment, comment: r.comment || null,
       still: !!(r.moment ? this.one("SELECT 1 AS x FROM moments WHERE id = ?", r.moment) : r.comment && this.one("SELECT 1 AS x FROM comments WHERE id = ?", r.comment)),
       held: !!(r.moment ? this.one("SELECT 1 AS x FROM mheld WHERE moment = ?", r.moment) : r.comment && this.one("SELECT 1 AS x FROM cheld WHERE comment = ?", r.comment)), paused: !!this.one("SELECT 1 AS x FROM paused WHERE user = ?", r.who),
       who: name(r.who) || "(account deleted)", by: name(r.reporter) || "(account deleted)", about: this.one("SELECT COUNT(*) AS n FROM reports WHERE who = ?", r.who).n,
-      snap: JSON.parse(r.snap || "{}"), photo: r.photo || null });
+      snap: JSON.parse(r.snap || "{}"), photo: r.photo || null, photos: this.rows("SELECT data FROM rphotos WHERE report = ? ORDER BY i", r.id).map((x) => x.data) });
     return { ok: true, open: this.rows("SELECT * FROM reports WHERE state = 'open' ORDER BY at").map(out), done: this.rows("SELECT * FROM reports WHERE state != 'open' ORDER BY done DESC LIMIT 30").map(out) };
   },
   // alex's answer: keep (nothing wrong), remove (the moment, or the comment, goes), pause (the account can't share, and their moments
@@ -771,7 +805,7 @@ export const friendMethods = {
     const r = this.one("SELECT * FROM reports WHERE id = ?", id);
     if (!r || !["keep", "remove", "pause", "unpause"].includes(act)) return { error: "not_found", status: 404 };
     const t = Date.now(), same = r.moment ? ["moment = ?", r.moment] : r.comment ? ["comment = ?", r.comment] : ["who = ? AND moment IS NULL AND comment IS NULL", r.who];
-    const close = (state) => this.sql.exec(`UPDATE reports SET state = ?, done = ?, photo = NULL WHERE state = 'open' AND ${same[0]}`, state, t, same[1]);
+    const close = (state) => { this.sql.exec(`UPDATE reports SET state = ?, done = ?, photo = NULL WHERE state = 'open' AND ${same[0]}`, state, t, same[1]); this.sql.exec("DELETE FROM rphotos WHERE report NOT IN (SELECT id FROM reports WHERE state = 'open')"); };
     if (act === "keep") { if (r.moment) this.sql.exec("DELETE FROM mheld WHERE moment = ?", r.moment); if (r.comment) this.sql.exec("DELETE FROM cheld WHERE comment = ?", r.comment); close("kept"); }
     if (act === "remove" && r.moment) { this.mDrop(r.moment); close("removed"); }
     if (act === "remove" && r.comment) { this.sql.exec("DELETE FROM comments WHERE id = ?", r.comment); this.cTidy(); close("removed"); }
@@ -794,12 +828,13 @@ export const friendMethods = {
     this.sql.exec("DELETE FROM comments WHERE who = ? OR moment IN (SELECT id FROM moments WHERE owner = ?)", id, id);
     this.sql.exec("DELETE FROM csees WHERE who = ?", id);
     this.cTidy();
-    this.sql.exec("DELETE FROM mphotos WHERE moment IN (SELECT id FROM moments WHERE owner = ?)", id);
+    this.sql.exec("DELETE FROM mphotos WHERE moment IN (SELECT id FROM moments WHERE owner = ?) OR substr(moment, 1, 16) IN (SELECT id FROM moments WHERE owner = ?)", id, id);
     this.sql.exec("DELETE FROM moments WHERE owner = ?", id);
     this.sql.exec("DELETE FROM hides WHERE owner = ? OR who = ?", id, id);
     this.sql.exec("DELETE FROM mheld WHERE moment NOT IN (SELECT id FROM moments)");
     this.sql.exec("DELETE FROM paused WHERE user = ?", id);
     this.sql.exec("DELETE FROM reports WHERE reporter = ? OR who = ?", id, id);
+    this.sql.exec("DELETE FROM rphotos WHERE report NOT IN (SELECT id FROM reports)");
     this.sql.exec("DELETE FROM fpings WHERE user = ?", id);
     this.sql.exec("DELETE FROM pguests WHERE who = ? OR plan IN (SELECT id FROM plans WHERE owner = ?)", id, id);
     this.sql.exec("DELETE FROM plans WHERE owner = ?", id);

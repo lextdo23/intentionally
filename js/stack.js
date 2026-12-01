@@ -6,6 +6,8 @@
 // Three cards at most (today's and two waiting, later.MAX_WAIT). The tops float too, more gently than the front card,
 // with no glow (alex 2026-11-27). Switching feels like real cards, side to side: the tapped card slides out sideways from
 // behind the pile and sweeps in front while the old front card tucks back into the pile, with no fading.
+// A card's photos together (alex 2026-12-01): once a week card's last day is ticked, its photos sit small and
+// overlapping in the foot, and "Share with friends" waits under it for the rest of that day (js/moments.js).
 import { h, dayKey, addDays, reduceMotion } from "./util.js";
 import * as store from "./store.js";
 import * as deck from "./deck.js";
@@ -158,7 +160,24 @@ function noteSheet(it) {
     h("button.btn-quiet", { onclick: () => { close("report"); friends.openReport({ plan: { id: it.guest.id, by } }); } }, "Report this invite"));
   }, { label: "Their note" });
 }
+// The finished card's photos, small and overlapping (up to seven). A tap changes today's, like the camera it replaces.
+function minis(pics, cam) {
+  const b = h("button.card-cam.card-minis", { type: "button", "aria-label": `${pics.length} photos from this card. Change today's.` }, pics.map((p) => h("span.card-mini", null, photos.img(p.pk, "thumb"))));
+  const stop = (e) => e.stopPropagation();
+  b.addEventListener("pointerdown", stop); b.addEventListener("touchstart", stop, { passive: true });
+  b.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); cam(); });
+  return b;
+}
+// "Share with friends" under a week card finished today that has photos: they go together as one moment.
+function shareSet(it) {
+  if (it.kind !== "week" || it.ticks.length < it.n || !it.tickedToday || !later.cardPhotos(it.f).length || !friends.canShare()) return null;
+  const item = "s" + it.f.replace(/-/g, "");
+  return h("button.add-photo.share-link", { type: "button", onclick: () => import("./moments.js").then((m) => m.openShare({ day: dayKey(), item, from: "week" })) },
+    friends.svg(18, [["path", { d: "M12 15V4M8 8l4-4 4 4" }], ["path", { d: "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" }]]), "Share with friends");
+}
 function under(it, redraw) {
+  const set = shareSet(it);
+  if (set) return set;
   const note = noteEl(it);
   const body = underLine(it, redraw);
   if (!note) return body;
@@ -206,8 +225,8 @@ function planCard(it, { redraw, hide }) {
       const inv = inviteBtn(it, redraw), change = h("button.did.quiet", { type: "button", onclick: (e) => { e.stopPropagation(); whenSheet(it.f, redraw, "stack", it.when); } }, "Change the date");
       if (inv) f.append(inv, change); else { f.classList.add("mid-foot"); f.append(change); }
     } else {
-      const c = deck.card(it.id);
-      const right = h("span.foot-right", null, it.tickedToday ? camBtn(pk, cam) : null,
+      const c = deck.card(it.id), done = it.n > 1 && it.ticks.length >= it.n, pics = done ? later.cardPhotos(it.f) : [];
+      const right = h("span.foot-right", null, it.tickedToday ? (pics.length > 1 ? minis(pics, cam) : camBtn(pk, cam)) : null,
         it.tickedToday ? tickEl(c) : h("button.did", { type: "button", onclick: (e) => { e.stopPropagation(); didToday(); } }, "Did it today"));
       f.append(it.n > 1 ? h("span.st-dots.big", { "aria-label": `${it.ticks.length} of ${it.n} days` }, Array.from({ length: it.n }, (_, i) => h(`i${i < it.ticks.length ? ".on" : ""}`))) : h("span.size", null, "This week"), right);
     }
