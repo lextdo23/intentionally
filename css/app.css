@@ -1731,3 +1731,6 @@ body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, 
 .mo-set-th[aria-pressed="false"] .mo-set-pic img { opacity: .4; }
 .mo-set-th[aria-pressed="false"] .mo-set-tick { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85); color: transparent; }
 .mo-set-th[aria-pressed="true"] .mo-set-day { color: var(--ink); }
+/* Names and pictures that open a profile (alex 2026-12-01): no underline, no new button; only the tap is new. */
+.who-link { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cm-pic { display: block; flex: none; }

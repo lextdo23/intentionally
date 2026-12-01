@@ -544,14 +544,14 @@ export function post(m, { onChange, onPerson } = {}) {
   const talk = h("button.mo-talk", { type: "button", "aria-label": "Comments", onclick: () => open("button", true) }, comments.bubbleIcon());
   const draw = () => {
     drawSee(); drawCm();
-    const who = h("button.mo-who", { type: "button", onclick: () => onPerson && onPerson(m.by.username), "aria-label": `${friends.shown(m.by)}, ${ago(m.at)}` }, friends.pic(m.by, 36), h("span.mo-name", null, friends.shown(m.by)), h("span.mo-when", null, ago(m.at)));
+    const who = h("button.mo-who", { type: "button", onclick: () => (onPerson || friends.openPerson)(m.by.username), "aria-label": `${friends.shown(m.by)}, ${ago(m.at)}` }, friends.pic(m.by, 36), h("span.mo-name", null, friends.shown(m.by)), h("span.mo-when", null, ago(m.at)));
     const more = h("button.round.mo-more", { type: "button", "aria-label": "More" }, friends.svg(20, [["circle", { cx: "5.5", cy: "12", r: ".9", fill: "currentColor" }], ["circle", { cx: "12", cy: "12", r: ".9", fill: "currentColor" }], ["circle", { cx: "18.5", cy: "12", r: ".9", fill: "currentColor" }]], { "stroke-width": "2.2" }));
     more.addEventListener("click", () => moreMenu(m, onChange, (mm) => { pics.delete(m.id); Object.assign(m, mm); draw(); onChange && onChange(m); }));
     el.replaceChildren(...[
       h("div.mo-head", null, who, m.pillar ? h("span.mo-pil", null, h("span.mo-dot", { style: { background: m.col || "rgba(239,237,233,.5)" } }), m.pillar) : null, more),
       m.kind === "photos" ? setPost(m, doubled, dots) : m.kind === "photo" || m.kind === "week" ? photoPost(m, doubled) : m.kind === "card" || m.kind === "own" ? cardPost(m) : tile(m, { big: true }),
       seeSpot,
-      m.cap ? h("p.mo-cap-text", null, h("b", null, friends.shown(m.by)), " ", m.cap) : null,
+      m.cap ? h("p.mo-cap-text", null, comments.personLink(h("b", null, friends.shown(m.by)), m.by), " ", m.cap) : null,
       m.mood ? h("p.mo-felt", null, "Felt ", h("b", null, m.mood), m.feel && m.feel.length ? " · " + m.feel.join(", ") : "") : null,
       cmSpot].filter(Boolean));   // replaceChildren would print "null"
   };

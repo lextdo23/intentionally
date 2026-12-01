@@ -24,6 +24,18 @@ const first = (p) => (p.name ? p.name.split(" ")[0] : "@" + p.username);
 const plain = (p) => (p.name ? p.name.split(" ")[0] : p.username);   // "sherrie", without the @ (alex 2026-11-26)
 const names = (list) => { const n = list.map(friends.shown); return n.length <= 2 ? n.join(" and ") : `${n[0]}, ${n[1]} and ${n.length - 2 === 1 ? "1 other" : n.length - 2 + " others"}`; };
 
+// A name or picture that opens that person's profile (alex 2026-12-01). The words around it keep their own tap.
+// before() runs first (a sheet closing), and the profile opens once it has slid away.
+export function personLink(el, p, before) {
+  el.classList.add("who-link");
+  el.setAttribute("role", "link"); el.tabIndex = 0;
+  el.setAttribute("aria-label", `${friends.shown(p)}'s profile`);
+  const go = (e) => { e.stopPropagation(); e.preventDefault(); if (before) { before(); setTimeout(() => friends.openPerson(p.username), 300); } else friends.openPerson(p.username); };
+  el.addEventListener("click", go);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+  return el;
+}
+
 // Under a post's caption (alex 2026-11-27): "View comments" in grey, then the latest comment you may see. The grey
 // line is what tells the caption and the comments apart, so the spacing all stays even. Nothing when there are none.
 export function preview(m, open) {
@@ -31,7 +43,7 @@ export function preview(m, open) {
   const c = m.last;
   return h("div.cm-preview", null,
     h("button.cm-all", { type: "button", onclick: () => open("feed") }, "View comments"),
-    h("button.cm-last", { type: "button", onclick: () => open("feed"), "aria-label": `${friends.shown(c.by)} commented: ${c.text}. Open comments` }, h("b", null, friends.shown(c.by)), " ", c.text));
+    h("button.cm-last", { type: "button", onclick: () => open("feed"), "aria-label": `${friends.shown(c.by)} commented: ${c.text}. Open comments` }, personLink(h("b", null, friends.shown(c.by)), c.by), " ", c.text));
 }
 
 // The sheet with every comment and the box to write one (alex 2026-11-26: it slides up over the feed, like the
@@ -58,7 +70,7 @@ export function openComments(m, { from = "feed", changed, focus = false } = {}) 
   // One comment (or reply): tap the words for what you can do with it, "Reply" under it, the sun on the right.
   const row = (c, small) => {
     const main = h("button.cm-main", { type: "button", "aria-label": `${friends.shown(c.by)}, ${ago(c.at)}: ${c.text}. More` },
-      h("span.cm-who", null, h("b", null, friends.shown(c.by)), h("span.cm-when", null, ago(c.at))), h("span.cm-text", null, c.text));
+      h("span.cm-who", null, personLink(h("b", null, friends.shown(c.by)), c.by, () => closeSheet("pick")), h("span.cm-when", null, ago(c.at))), h("span.cm-text", null, c.text));
     main.addEventListener("click", () => actions(c));
     const seers = c.mine && c.seers && c.seers.length ? h("span.cm-seers", null, h("span.cm-sun-s", { "aria-hidden": "true" }, sunIcon(true)), `${names(c.seers)} said I see you`) : null;
     const foot = h("div.cm-foot", null, h("button.cm-reply", { type: "button", onclick: () => startReply(c), "aria-label": `Reply to ${friends.shown(c.by)}` }, "Reply"), seers);
@@ -69,7 +81,7 @@ export function openComments(m, { from = "feed", changed, focus = false } = {}) 
       see.addEventListener("click", () => sun(c));
     }
     return h("div.cm-row" + (small ? ".cm-sub" : ""), { role: "listitem", "data-id": c.id },
-      friends.pic(c.by, small ? 24 : 32), h("div.cm-body", null, main, foot), see);
+      personLink(h("span.cm-pic", null, friends.pic(c.by, small ? 24 : 32)), c.by, () => closeSheet("pick")), h("div.cm-body", null, main, foot), see);
   };
   // The sun: changes straight away (with the same eclipse as on a moment), and back if the service says no.
   const sun = async (c) => {
