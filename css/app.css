@@ -1705,3 +1705,26 @@ body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, 
 .when-own::placeholder { color: var(--ink2); }
 .when-count { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--ink2); pointer-events: none; }
 .when-x { width: 36px; height: 36px; min-height: 36px; font-size: 20px; color: var(--ink2); }
+/* A card's photos as one moment (alex 2026-12-01): side by side, one at a time, swiped like other apps; "2/3" on the
+   photo and small dots under it, centred in the row with the sun. */
+.mo-set { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.mo-set::-webkit-scrollbar { display: none; }
+.mo-slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.mo-setwrap .mo-tile.photo.big { border: 0; border-radius: 0; }
+.mo-count { position: absolute; right: 14px; bottom: 14px; height: 26px; padding: 0 10px; border-radius: 13px; display: flex; align-items: center; font-size: 13px; font-weight: 500; color: #fff; background: rgba(20, 20, 22, .5); pointer-events: none; }
+.mo-acts { position: relative; }
+.mo-dots { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 5px; pointer-events: none; }
+.mo-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(239, 237, 233, .3); transition: background .2s ease; }
+.mo-dots i.on { background: var(--ink); }
+.mo-acts-dots { min-height: 16px; }
+.mo-prev-set { display: flex; flex-direction: column; gap: 6px; }
+.mo-many { position: absolute; right: 6px; top: 6px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); display: flex; }
+/* On the share page: every photo from the card, ticked to start; tap one to leave it out. */
+.mo-set-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 10px; }
+.mo-set-th { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: var(--dim, rgba(239, 237, 233, .62)); font: inherit; font-size: 12px; }
+.mo-set-pic { position: relative; width: 100%; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: #18191c; }
+.mo-set-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .15s ease; }
+.mo-set-tick { position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #1d1e22; display: flex; align-items: center; justify-content: center; }
+.mo-set-th[aria-pressed="false"] .mo-set-pic img { opacity: .4; }
+.mo-set-th[aria-pressed="false"] .mo-set-tick { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85); color: transparent; }
+.mo-set-th[aria-pressed="true"] .mo-set-day { color: var(--ink); }
