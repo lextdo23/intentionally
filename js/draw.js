@@ -17,6 +17,7 @@ import * as library from "./library.js";
 import { now } from "./clock.js";
 import * as firstday from "./firstday.js";
 import * as guide from "./guide.js";
+import * as later from "./later.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.
@@ -425,6 +426,9 @@ export function camBtn(k, onCam) {
 // The card's thickness, in card points (about 5 on the phone), and one layer every quarter point so the edge looks solid.
 const EDGE = 3, EDGE_LAYERS = EDGE * 4 + 1;
 const feltEl = (felt) => h("span.felt-word", null, felt[0] + (felt.length > 1 ? ` +${felt.length - 1}` : ""));
+// A card done over several days shows its days as dots from the day it's drawn (alex 2026-12-01: "the dots aren't
+// there"), in place of its size; after that the stack's foot carries them (js/stack.js).
+const dayDots = (id, on) => { const n = (later.kindOf(id) || {}).n || 0; return n > 1 ? h("span.st-dots.big", { "aria-label": `${on} of ${n} days` }, Array.from({ length: n }, (_, i) => h(`i${i < on ? ".on" : ""}`))) : null; };
 // foot (alex 2026-11-27, js/stack.js): a card from the stack builds its own foot in place of "I did it"; tag adds words
 // after the pillar ("Love · Sat 5 Dec").
 export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onDid, photo, develop = false, turn = false, onCam, foot: ownFoot, tag, date } = {}) {
@@ -459,7 +463,7 @@ export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onD
     const size = el.querySelector(".front .size"), foot = h("span.card-foot");
     size.replaceWith(foot);
     // The camera stays in the done card's foot, beside the tick (alex 2026-11-30: "Add a photo" moved into the card).
-    foot.append(felt && felt.length ? feltEl(felt) : size, onCam ? h("span.foot-right", null, camBtn(photo, onCam), tickEl(c)) : tickEl(c));
+    foot.append(felt && felt.length ? feltEl(felt) : dayDots(id, 1) || size, onCam ? h("span.foot-right", null, camBtn(photo, onCam), tickEl(c)) : tickEl(c));
   }
   // The Daydeck back carries the day's date in its corner (alex 2026-11-23): Daydeck is a deck of days.
   if (state === "down") back.append(h("span.card-date", { "aria-hidden": "true" }, new Date(date || now()).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "")));
@@ -469,7 +473,7 @@ export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onD
   else if (state === "up") {
     const did = h("button.did", { type: "button", onclick: (e) => { e.stopPropagation(); onDid && onDid(); } }, "I did it");
     const size = el.querySelector(".front .size"), foot = h("span.card-foot");
-    size.replaceWith(foot); foot.append(size, h("span.foot-right", null, onCam ? camBtn(photo, onCam) : null, did));
+    size.replaceWith(foot); foot.append(dayDots(id, 0) || size, h("span.foot-right", null, onCam ? camBtn(photo, onCam) : null, did));
   }
   // A done card with a photo turns over to show it (alex 2026-11-18): the photo is the back of the card.
   const pic = state === "done" && photo && photos.has(photo);
