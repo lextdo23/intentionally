@@ -1602,6 +1602,9 @@ body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, 
 .dev-note { font-size: 13px; color: rgba(239, 237, 233, .6); margin-top: -8px; }
 .dev-sec { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 16px 0; border-top: 1px solid rgba(239, 237, 233, .1); }
 .dev-sec h3 { font-size: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: rgba(239, 237, 233, .6); }
+/* Dev tools' "People you may know, as someone new" preview (friends.js previewNew): a marigold note, Add and × greyed. */
+.fr-dev-note { margin: 0; font-size: 15px; font-weight: 600; color: var(--sun); }
+.fr-preview .fr-right { opacity: .35; }
 .dev-now { font-size: 15px; } .dev-now span { color: rgba(239, 237, 233, .6); }
 .dev-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .dev-chip { min-height: 44px; padding: 0 14px; border-radius: 10px; background: rgba(239, 237, 233, .08); box-shadow: inset 0 0 0 1px rgba(239, 237, 233, .14); font-size: 15px; color: var(--ink); }

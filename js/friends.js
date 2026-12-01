@@ -609,6 +609,28 @@ function suggestions(where, redraw) {
   return h("section.fr-sec.fr-pymk", null, h("h2.fr-sec-head", null, "People you may know"),
     groups.map((g) => [many && g.k ? h("h3.fr-pymk-group", null, `${g.k} ${g.k === 1 ? "friend" : "friends"} in common`) : null, g.people.map(one)]));
 }
+// Dev tools (alex 2026-12-01): who a brand-new person nobody invited would be suggested, from the real service
+// (GET /a/f/suggest-new, dev accounts only), so alex can check from a dev account that already has friends. Add and ×
+// are shown greyed and do nothing. When nobody would be suggested, it says why.
+const NEW_WHY = {
+  missing: (n) => `Nobody. There's no @${n} account, so someone new isn't suggested anyone. If the username changed, it needs changing in the code too.`,
+  adult: (n) => `Nobody. You (@${n}) wouldn't be suggested because your account hasn't ticked "I'm 18 or over". Open Friends on your account to tick it.`,
+  closed: (n) => `Nobody. You (@${n}) wouldn't be suggested because your friend requests are off. Turn them on in Add friends → Friend requests.`,
+  hide: (n) => `Nobody. You (@${n}) wouldn't be suggested because "Show my friends" is off. Turn it on in Settings → Friends → Privacy.`,
+};
+export async function previewNew() {
+  const r = await account.call("/a/f/suggest-new");
+  if (!r.ok) return note(say(r));
+  const off = (el) => { el.disabled = true; el.setAttribute("aria-disabled", "true"); return el; };
+  page("As someone new", () => h("div.fr-stack", null,
+    h("p.fr-dev-note", null, "Preview from Dev tools. This is what someone new sees on Add friends and the empty Friends tab. Add and × do nothing here."),
+    h("section.fr-sec.fr-pymk", null, h("h2.fr-sec-head", null, "People you may know"),
+      r.people.length ? r.people.map((p) => h("div.fr-row.fr-sugg.fr-preview", null,
+        h("div.fr-open", null, pic(p, 48), h("div.fr-who", null, h("span.fr-name", null, shown(p)), h("span.fr-handle", null, "@" + p.username),
+          p.maker ? h("span.fr-maker", null, MAKER_LINE) : commonSmall(p))),
+        h("div.fr-right", null, off(smallPill("Add", null, "main")), off(hideX(null)))))
+        : h("p.fr-msg", { role: "status" }, (NEW_WHY[r.why] || NEW_WHY.missing)(r.maker || "alex")))));
+}
 // "Sent" (alex 2026-11-28, replacing "Asked"): a request is waiting. Tapping it offers to take it back.
 function sentBtn(p, after) {
   return smallPill("Sent", (e) => takeBack(e.currentTarget, p, after), "soft");

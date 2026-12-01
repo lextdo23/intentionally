@@ -25,6 +25,7 @@ import { SLEEP_TAGS } from "./words.js";
 import { morning, evening } from "./checkin.js";
 import { openDraw } from "./draw.js";
 import * as guide from "./guide.js";
+import { previewNew } from "./friends.js";
 
 // A dev account, or a new-user rehearsal it started (js/sandbox.js: the pretend new person has no dev account of its own).
 export const isDev = () => { const u = account.user(); return !!((u && u.dev) || sandbox.on()); };
@@ -256,6 +257,8 @@ export function open(rerender) {
             chip("Level-up: nothing new", () => levelup.show(7, null, { onDone: redo }))),
           row(chip("Weekly recap", () => { if (!wrapped.testOpen(redo)) { for (let i = 14; i >= 1; i--) fullDay(addDays(k, -i)); store.save(); wrapped.testOpen(redo); } }),
             chip("Crumbs offer", () => crumbs.offer(redo)), chip("Notifications card", () => notifCard.open(redo)))),
+        sec("Friends", h("p.dev-now", null, "Checks the real service: who a brand-new person (nobody invited them) would be suggested."),
+          row(chip("People you may know, as someone new", previewNew))),
         h("button.btn-main", { onclick: () => close("done") }, "Done"));
     };
     draw();

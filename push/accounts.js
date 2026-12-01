@@ -390,10 +390,13 @@ export class Accounts extends DurableObject {
   // early: accounts made before Friends went live for everyone get Friends straight away, whatever their level
   // (alex 2026-11-21: "for the current 2 users, who have not reached level 4 yet, activate the friends part").
   // test: one of alex's own test accounts (see TEST_ACCOUNTS).
+  isDev(u) {
+    const name = String((u && u.name) || "").toLowerCase();
+    return !!name && DEV_NAMES.concat(String((this.env && this.env.DEV_NAMES) || "").split(",").filter(Boolean)).includes(name);
+  }
   async publicUser(u) {
     const tests = TEST_ACCOUNTS.concat(String((this.env && this.env.TEST_ACCOUNTS) || "").split(",").filter(Boolean));
-    const name = String(u.name || "").toLowerCase();
-    const dev = DEV_NAMES.concat(String((this.env && this.env.DEV_NAMES) || "").split(",").filter(Boolean)).includes(name);
+    const dev = this.isDev(u);
     const test = dev || tests.includes(await hash(String(u.email || "").trim().toLowerCase()));
     return { username: u.name, email: u.email, dev, renameAfter: u.name_at + RENAME_EVERY, early: (u.made || 0) < (Number(this.env && this.env.EARLY_BEFORE) || EARLY_BEFORE) || EARLY_NAMES.includes(String(u.name || "").toLowerCase()), test,
       restart: RESTART_NAMES.includes(String(u.name || "").toLowerCase()) ? RESTART : undefined };   // tests can set EARLY_BEFORE
