@@ -11,6 +11,9 @@
 //
 // The words and card go to the service only when shared (push/friends.js). Tester mode hears only what kind of thing
 // was shared and whether words or a mood came with it, never the words.
+// A card's photos together (alex 2026-12-01): once a card that runs over several days is done, the photos taken on
+// its days go as one moment (kind "photos"). Friends swipe through them sideways, with small dots under the photo;
+// each keeps the card's words and says which day it was ("Move · Day 2 of 3").
 import { h, MOODS, dayKey, addDays, DAY_NAME, MONTH, keyDate, reduceMotion } from "./util.js";
 import { now } from "./clock.js";
 import * as store from "./store.js";
@@ -23,6 +26,7 @@ import * as photos from "./photos.js";
 import { inUse } from "./looks.js";
 import * as comments from "./comments.js";
 import { openCamera, loadPhoto } from "./camera.js";
+import * as later from "./later.js";
 
 const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"];
 const LKEY = "daydeck-friends";
@@ -41,6 +45,11 @@ export function dayItems(k) {
   const doneCard = dc && (d.card.done || d.card.how >= 1) ? dc : null;
   const ownCard = (d.made || []).map((id) => deck.card(id)).find(Boolean) || null;
   const back = doneCard || ownCard ? { text: (doneCard || ownCard).text, pillar: (doneCard || ownCard).pillar } : null;
+  // A card's photos, once it's done on this day (alex 2026-12-01): first, before the day's own photo.
+  for (const x of later.finishedSets(k)) {
+    const c = deck.card(x.id);
+    if (c) out.push({ item: "s" + x.f.replace(/-/g, ""), kind: "photos", text: c.text, pillar: c.pillar, status: "Done", label: (later.LATER[deck.tid(x.id)] || {}).l || "Your card", pics: x.pics, days: x.pics.map((p) => p.d), of: x.n });
+  }
   if (photos.has(k)) out.push({ item: "photo", kind: "photo", text: "", pillar: dc ? dc.pillar : "", status: "", label: "Your photo", photoDay: k, back });
   if (d.rest) out.push({ item: "rest", kind: "rest", text: "", pillar: "", status: "Rested", label: "Your rest day" });
   else if (d.card && d.card.id != null && (d.card.done || d.card.how >= 1)) {
@@ -57,16 +66,18 @@ const longDay = (k) => { const d = keyDate(k); return `${DAY_NAME[d.getDay()].sl
 export const canShareDay = (k = dayKey(now())) => dayItems(k).items.length > 0;
 
 // ---------------- A moment's picture: the card, or the rest day (photos come in step 4) ----------------
+const MANY = () => friends.svg(16, [["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2.5" }], ["path", { d: "M16 5.5V5.2A1.7 1.7 0 0 0 14.3 3.5H5.2A1.7 1.7 0 0 0 3.5 5.2v9.1A1.7 1.7 0 0 0 5.2 16h.3" }]], { "stroke-width": "2" });
 const moon = () => friends.svg(30, [["path", { d: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" }]], { fill: "currentColor", stroke: "none" });
 // A shared photo, fetched once (only friends can), kept for this visit. While it comes in, got counts how much of it
 // has arrived (0 to 1, or -1 until the size is known), so its loading ring can close to match (alex 2026-11-27).
 const pics = new Map();   // id -> { done: Promise<url|null>, url, got, subs: Set }
-function photoFor(id) {
-  if (pics.has(id)) return pics.get(id);
+function photoFor(id, i = 0) {
+  const key = i ? `${id}#${i}` : id;   // a card's photos: one each, fetched as they're swiped to
+  if (pics.has(key)) return pics.get(key);
   const p = { url: undefined, got: -1, subs: new Set() };
   const tell = () => p.subs.forEach((fn) => fn(p.got));
   p.done = (async () => {
-    const r = await account.raw("/a/f/photo?id=" + encodeURIComponent(id));
+    const r = await account.raw("/a/f/photo?id=" + encodeURIComponent(id) + (i ? "&i=" + i : ""));
     if (!r || !r.ok) return null;
     const size = Number(r.headers.get("X-Size")) || 0;
     let text;
@@ -83,7 +94,7 @@ function photoFor(id) {
     } else text = await r.text();
     try { const j = JSON.parse(text); return j && j.ok ? j.data : null; } catch { return null; }
   })().catch(() => null).then((u) => { p.url = u; p.got = 1; tell(); p.subs.clear(); return u; });
-  pics.set(id, p);
+  pics.set(key, p);
   return p;
 }
 // The loading ring: a thin off-white circle that closes as the photo arrives (alex 2026-11-27, option A on the
@@ -96,10 +107,11 @@ function loadRing(size, w) {
     h("circle.mo-ring-track", { cx: mid, cy: mid, r, "stroke-width": w }), fill);
   return { el, set: (got) => { if (got < 0) return; el.classList.remove("wait"); fill.setAttribute("stroke-dashoffset", c * (1 - got)); } };
 }
-function photoImg(m, size) {
+function photoImg(m, size, i = 0) {
   if (m.photoDay) return photos.img(m.photoDay, size);
+  if (m.pics) return photos.img(m.pics[i].pk, size);   // your own card's photos, before they're shared
   const el = h("img", { alt: "", decoding: "async", draggable: "false" });
-  const p = photoFor(m.id);
+  const p = photoFor(m.id, i);
   if (p.url !== undefined) { if (p.url) el.src = p.url; return el; }   // already here this visit: no ring
   const ring = size === "full" ? loadRing(28, 2.5) : loadRing(20, 2);
   el.classList.add("mo-wait");
@@ -114,7 +126,7 @@ function photoImg(m, size) {
   return [el, ring.el];
 }
 // The day's photo, made small and clean to share: framed as chosen, 720 by 900 (the feed's 4 by 5), nothing but the picture.
-async function photoData(k, c = FRAME) {
+async function photoData(k, c = FRAME, max = 440000) {
   const src = await photos.url(k, "full");
   if (!src) return null;
   const im = new Image(); im.src = src;
@@ -127,13 +139,15 @@ async function photoData(k, c = FRAME) {
     const clean = b && await photos.clean(b);
     if (!clean) continue;
     const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(clean); });
-    if (url && url.length < 440000) return url;
+    if (url && url.length < max) return url;
   }
   return null;
 }
 export function tile(m, { big = false } = {}) {
   if (m.kind === "week") return h(`div.mo-tile.photo.week${big ? ".big" : ""}`, null, photoImg(m, big ? "full" : "thumb"));
   if (m.kind === "photo") return h(`div.mo-tile.photo${big ? ".big" : ""}`, null, photoImg(m, big ? "full" : "thumb"));
+  // A card's photos on a grid: the first one, with a small mark in the corner when there are more.
+  if (m.kind === "photos") return h(`div.mo-tile.photo${big ? ".big" : ""}`, null, photoImg(m, big ? "full" : "thumb"), !big && (m.n || (m.pics || []).length) > 1 ? h("span.mo-many", { "aria-hidden": "true" }, MANY()) : null);
   const dot = m.pillar ? h("span.mo-pil", null, h("span.mo-dot", { style: { background: m.col || "rgba(239,237,233,.5)" } }), m.pillar) : null;
   if (m.kind === "rest") return h(`div.mo-tile.rest${big ? ".big" : ""}`, null, h("span.mo-moon", null, moon()), h("span.mo-text", null, "Rested"));
   return h(`div.mo-tile${big ? ".big" : ""}`, null, dot, h("span.mo-text", null, m.text), big && m.status ? h("span.mo-status", null, m.status) : null);
@@ -277,6 +291,7 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
   // Where the card goes on a photo: top, bottom or off. How the photo is framed. Whether it was moved or replaced.
   let pos = edit ? (edit.kind === "photo" && !edit.text ? "off" : edit.pos === "bottom" ? "bottom" : "top") : "top";
   let crop = { ...FRAME, ...(edit && edit.crop || {}) }, framed = false, swapped = false;
+  let leave = new Set();   // a card's photos: the ones tapped to leave out (by place in the row)
   log(edit ? "edit_open" : "share_open", edit ? edit.kind : from);
   let strip = null, below = null, scroller = null;
   const setBig = (on, focus) => {
@@ -285,14 +300,14 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     if (on && focus) setTimeout(() => focus.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }), 360);
   };
   const choose = (dk) => {
-    k = dk; pick = null; crop = { ...FRAME }; framed = false;
+    k = dk; pick = null; crop = { ...FRAME }; framed = false; leave = new Set();
     strip.querySelectorAll(".mo-day").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.day === k)));
     drawBelow(); setBig(false);
   };
   const dayTile = (dk) => {
     const info = dayItems(dk), it = info.items[0];
-    const b = h("button.mo-day", { type: "button", role: "radio", "data-day": dk, "aria-checked": String(dk === k), "aria-label": `${dayName(dk)}${it ? (it.kind === "photo" ? ", your photo" : "") : ", nothing yet"}`, disabled: !it ? true : null },
-      h("span.mo-day-pic", null, !it ? h("span.mo-none", null, "Nothing yet") : it.kind === "photo" ? photos.img(dk, "thumb") : it.kind === "rest" ? h("span.mo-moon.small", null, moon()) : h("span.mo-mini", null, it.col ? h("span.mo-dot", { style: { background: it.col } }) : null, h("span", null, it.text))),
+    const b = h("button.mo-day", { type: "button", role: "radio", "data-day": dk, "aria-checked": String(dk === k), "aria-label": `${dayName(dk)}${it ? (it.kind === "photo" ? ", your photo" : it.kind === "photos" ? ", your card's photos" : "") : ", nothing yet"}`, disabled: !it ? true : null },
+      h("span.mo-day-pic", null, !it ? h("span.mo-none", null, "Nothing yet") : it.kind === "photos" ? photos.img(it.pics[0].pk, "thumb") : it.kind === "photo" ? photos.img(dk, "thumb") : it.kind === "rest" ? h("span.mo-moon.small", null, moon()) : h("span.mo-mini", null, it.col ? h("span.mo-dot", { style: { background: it.col } }) : null, h("span", null, it.text))),
       h("span.mo-day-name", null, dayName(dk)));
     // Big: tap a day to pick it. Small: tap to see them big again.
     b.addEventListener("click", () => (big ? choose(dk) : setBig(true, b)));
@@ -303,6 +318,8 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     const info = dayItems(k);
     if (edit && !info.items.some((x) => x.item === edit.item))
       info.items = [{ item: edit.item, kind: edit.kind, text: edit.kind === "photo" ? "" : edit.text, pillar: edit.pillar, col: edit.col, status: edit.status, back: edit.kind === "photo" && edit.text ? { text: edit.text, pillar: edit.pillar, col: edit.col } : null }];
+    // A card's photos are edited as shared (caption and mood only), whatever this phone still has.
+    if (edit && edit.kind === "photos") info.items = [{ item: edit.item, kind: "photos", text: edit.text, pillar: edit.pillar, col: edit.col, status: "Done", label: "Your card's photos", id: edit.id, n: edit.n, days: edit.days, of: edit.of, mine: true }];
     if (edit && edit.mood && !info.mood) { info.mood = edit.mood; info.feel = edit.feel || []; }
     return info;
   };
@@ -312,9 +329,9 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     if (!info.items.some((x) => x.item === pick)) pick = info.items[0] ? info.items[0].item : null;   // photos first
     const chosen = info.items.find((x) => x.item === pick);
     const choices = edit ? null : h("div.mo-picks", { role: "radiogroup", "aria-label": "What to share" }, info.items.map((x) =>
-      h("button.mo-pick", { type: "button", role: "radio", "aria-checked": String(x.item === pick), onclick: () => { pick = x.item; drawBelow(); } },
-        h("span.mo-pick-pic", null, x.kind === "photo" ? photos.img(k, "thumb") : x.kind === "rest" ? h("span.mo-moon.small", null, moon()) : h("span.mo-dot", { style: { background: x.col || "rgba(239,237,233,.5)" } })),
-        h("span.mo-pick-words", null, h("span.mo-pick-label", null, x.label || "Your moment"), h("span.mo-pick-sub", null, x.kind === "photo" ? longDay(k) : x.status)))));
+      h("button.mo-pick", { type: "button", role: "radio", "aria-checked": String(x.item === pick), onclick: () => { if (pick !== x.item) leave = new Set(); pick = x.item; drawBelow(); } },
+        h("span.mo-pick-pic", null, x.kind === "photos" ? photos.img(x.pics[0].pk, "thumb") : x.kind === "photo" ? photos.img(k, "thumb") : x.kind === "rest" ? h("span.mo-moon.small", null, moon()) : h("span.mo-dot", { style: { background: x.col || "rgba(239,237,233,.5)" } })),
+        h("span.mo-pick-words", null, h("span.mo-pick-label", null, x.label || "Your moment"), h("span.mo-pick-sub", null, x.kind === "photos" ? `${x.pics.length} ${x.pics.length > 1 ? "photos" : "photo"}` : x.kind === "photo" ? longDay(k) : x.status)))));
     const feltLine = info.mood ? [info.mood[0].toUpperCase() + info.mood.slice(1)].concat(info.feel.length ? [info.feel.join(", ")] : []).join(" · ") : null;
     // A photo takes the day's card with it, written on the photo: at the top, at the bottom, or left off (alex 2026-11-27).
     const back = chosen && chosen.kind === "photo" ? chosen.back : null;
@@ -341,7 +358,20 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     const replace = (then) => replacePhoto(k, () => { swapped = true; crop = { ...FRAME }; drawPhoto(); typeof then === "function" && then(); });
     const head = h("div.mo-head", null, h("span.mo-who", null, friends.pic(me, 36), h("span.mo-name", null, friends.shown(me)), h("span.mo-when", null, edit ? ago(edit.at) : "Just now")),
       chosen && chosen.pillar && !isPhoto ? h("span.mo-pil", null, h("span.mo-dot", { style: { background: chosen.col || "rgba(239,237,233,.5)" } }), chosen.pillar) : null);
-    const body = !chosen ? null : isPhoto ? photoBox : chosen.kind === "card" || chosen.kind === "own" ? cardPost({ ...chosen, day: k, look: edit ? edit.look : (inUse() || { id: "daydeck" }).id }) : tile(chosen, { big: true });
+    // A card's photos (alex 2026-12-01): every one ticked to start; tap one to leave it out (at least one stays).
+    const isSet = chosen && chosen.kind === "photos", kept = isSet && chosen.pics ? chosen.pics.filter((_, i) => !leave.has(i)) : [];
+    const setRow = isSet && chosen.pics && chosen.pics.length > 1 ? h("div.mo-set-pick", { role: "group", "aria-label": "Photos from this card" }, chosen.pics.map((p, i) =>
+      h("button.mo-set-th", { type: "button", "aria-pressed": String(!leave.has(i)), "aria-label": `Day ${p.d}${leave.has(i) ? ", left out" : ""}`, onclick: () => {
+        if (!leave.has(i) && kept.length <= 1) return;   // one always goes
+        leave.has(i) ? leave.delete(i) : leave.add(i); drawBelow();
+      } }, h("span.mo-set-pic", null, photos.img(p.pk, "thumb"), h("span.mo-set-tick", { "aria-hidden": "true" }, friends.svg(12, [["path", { d: "M5 12.5l4.5 4.5L19 7.5" }]], { "stroke-width": "3" }))),
+        h("span.mo-set-day", null, DAY_NAME[keyDate(p.k).getDay()].slice(0, 3))))) : null;
+    let setBox = null;
+    if (isSet) {
+      const view = chosen.pics ? { ...chosen, pics: kept, days: kept.map((p) => p.d) } : chosen, dots = setDots(chosen.pics ? kept.length : chosen.n || 1);
+      setBox = h("div.mo-prev-set", null, setPost(view, null, dots), dots ? h("div.mo-acts.mo-acts-dots", null, dots) : null);
+    }
+    const body = !chosen ? null : isSet ? setBox : isPhoto ? photoBox : chosen.kind === "card" || chosen.kind === "own" ? cardPost({ ...chosen, day: k, look: edit ? edit.look : (inUse() || { id: "daydeck" }).id }) : tile(chosen, { big: true });
     const prev = chosen ? h("div.mo-prev", null, head, body, capLine, feltEl) : null;
     drawPhoto(); drawCap();
     const sw = h("button.switch", { type: "button", role: "switch", "aria-checked": String(mood), "aria-label": "Add how the day felt", onclick: () => { mood = !mood; sw.setAttribute("aria-checked", String(mood)); drawCap(); } });
@@ -359,6 +389,14 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
         if (chosen.kind === "card" || chosen.kind === "own") body.look = edit ? edit.look : (inUse() || { id: "daydeck" }).id;   // which set's feed card friends see
         const sendCard = !!(back && pos !== "off");
         if (sendCard) Object.assign(body, { text: back.text, pillar: back.pillar, col: back.col, status: "Done", pos: pos === "bottom" ? "bottom" : undefined });
+        if (isSet) {
+          Object.assign(body, { status: "Done", of: chosen.of });
+          if (!edit) {
+            // All of them fit in one go: the more photos, the smaller each may be.
+            body.days = kept.map((p) => p.d); body.photos = [];
+            for (const p of kept) { const u = await photoData(p.pk, FRAME, Math.floor(1350000 / kept.length)); if (!u) return friends.note("Those photos couldn't be shared. Try again in a moment."); body.photos.push(u); }
+          }
+        }
         if (isPhoto) {
           body.crop = crop;
           // Editing keeps the photo already shared unless it was moved or replaced (or this phone has a different one now).
@@ -374,7 +412,7 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
         done = true;
         const framing = isPhoto ? { crop: framed || crop.z > 1 || crop.y !== 0.5 || crop.x !== 0.5 ? 1 : 0 } : {};
         if (edit) log("moment_edit", { kind: chosen.kind, cap: text.value.trim() !== (edit.cap || "").trim() ? 1 : 0, rep: swapped ? 1 : 0, ...framing, ...(back ? { pos: pos[0] } : {}) });
-        else log("share", { kind: chosen.kind, ago: days.indexOf(k), mood: body.mood ? 1 : 0, cap: text.value.trim() ? 1 : 0, again: r.again ? 1 : 0, from, ...(back ? { card: sendCard ? 1 : 0, pos: pos[0] } : {}), ...framing, ...(body.look ? { look: body.look } : {}) });
+        else log("share", { kind: chosen.kind, ago: days.indexOf(k), mood: body.mood ? 1 : 0, cap: text.value.trim() ? 1 : 0, again: r.again ? 1 : 0, from, ...(back ? { card: sendCard ? 1 : 0, pos: pos[0] } : {}), ...(isSet ? { n: kept.length, of: chosen.of } : {}), ...framing, ...(body.look ? { look: body.look } : {}) });
         pg.close(); friends.note(edit ? "Saved. Friends see the new version." : "Shared with your friends.");
         if (edit) { pics.delete(r.moment.id); if (feed) feed = feed.map((x) => (x.id === r.moment.id ? r.moment : x)); saved && saved(r.moment); }
         else { feed = null; friends.afterShare(); }
@@ -383,6 +421,7 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     const from_ = dayName(k) === "Today" ? "today" : dayName(k) === "Yesterday" ? "yesterday" : longDay(k);
     below.replaceChildren(...[
       edit ? null : h("h2.mo-label", null, info.items.length > 1 ? `From ${from_}, pick what to share` : `From ${from_}`), choices,
+      setRow ? h("h2.mo-label", null, "Photos from this card") : null, setRow,
       prev ? h("h2.mo-label", null, edit ? "How friends see it" : "How friends will see it") : null, prev, posRow,
       chosen ? text : null, moodRow,
       h("p.fr-foot.mo-only", null, friends.svg(13, [["rect", { x: "5", y: "11", width: "14", height: "9", rx: "2" }], ["path", { d: "M8 11V8a4 4 0 0 1 8 0v3" }]]), " Only your friends will see it."),
@@ -448,6 +487,7 @@ function seenBy(m, onPerson) {
 // words, how the day felt, then the latest comment and "View all comments" when there are more.
 export function post(m, { onChange, onPerson } = {}) {
   const el = h("article.mo-post", { "data-id": m.id });
+  const dots = m.kind === "photos" ? setDots(m.n || 1) : null;   // a card's photos: which one is showing, under the photo
   let anim = null, sending = false;
   // The sun and "Seen by" sit in their own spot (display: contents, so the layout is unchanged). Saying "I see you"
   // redraws only that spot, never the photo or card above it (alex 2026-11-28: pressing it still felt laggy, because
@@ -466,7 +506,7 @@ export function post(m, { onChange, onPerson } = {}) {
     // text. Tap for the whole list (only your own friends among them, unless it's yours). Nothing when nobody has.
     const seers = m.seers.length ? h("button.mo-seers", { type: "button", onclick: () => seenBy(m, onPerson), "aria-label": `Seen by ${names(m.seers)}. See who` },
       h("span.mo-faces", { "aria-hidden": "true" }, m.seers.slice(0, 3).map((p) => friends.pic(p, 20))), h("span", null, "Seen by ", h("b", null, names(m.seers)))) : null;
-    seeSpot.replaceChildren(...[h("div.mo-acts", null, h("div.mo-acts-l", null, see, talk)), seers].filter(Boolean));
+    seeSpot.replaceChildren(...[h("div.mo-acts", null, h("div.mo-acts-l", null, see, talk), dots || ""), seers].filter(Boolean));
   };
   // Saying "I see you", or taking it back: from the sun, or a double-tap on the photo (which only ever says it).
   const toggle = () => {
@@ -509,7 +549,7 @@ export function post(m, { onChange, onPerson } = {}) {
     more.addEventListener("click", () => moreMenu(m, onChange, (mm) => { pics.delete(m.id); Object.assign(m, mm); draw(); onChange && onChange(m); }));
     el.replaceChildren(...[
       h("div.mo-head", null, who, m.pillar ? h("span.mo-pil", null, h("span.mo-dot", { style: { background: m.col || "rgba(239,237,233,.5)" } }), m.pillar) : null, more),
-      m.kind === "photo" || m.kind === "week" ? photoPost(m, doubled) : m.kind === "card" || m.kind === "own" ? cardPost(m) : tile(m, { big: true }),
+      m.kind === "photos" ? setPost(m, doubled, dots) : m.kind === "photo" || m.kind === "week" ? photoPost(m, doubled) : m.kind === "card" || m.kind === "own" ? cardPost(m) : tile(m, { big: true }),
       seeSpot,
       m.cap ? h("p.mo-cap-text", null, h("b", null, friends.shown(m.by)), " ", m.cap) : null,
       m.mood ? h("p.mo-felt", null, "Felt ", h("b", null, m.mood), m.feel && m.feel.length ? " · " + m.feel.join(", ") : "") : null,
@@ -537,6 +577,38 @@ function photoPost(m, onDouble) {
   }
   zoom(wrap, m);
   return wrap;
+}
+// A card's photos (alex 2026-12-01): side by side, swiped one at a time like other apps, "2/3" on the photo and small
+// dots under it. Each keeps the card's words (tap to read them all) and which day of the card it was. Double-tap and
+// pinch work on every one.
+function setDots(n) {
+  if (n < 2) return null;
+  const el = h("span.mo-dots", { "aria-hidden": "true" }, Array.from({ length: n }, (_, i) => h(`i${i ? "" : ".on"}`)));
+  el.show = (i) => [...el.children].forEach((d, j) => d.classList.toggle("on", i === j));
+  return el;
+}
+function setPost(m, onDouble, dots) {
+  const n = m.pics ? m.pics.length : m.n || 1, at = m.days || [], of = m.of || n;
+  const count = n > 1 ? h("span.mo-count", { "aria-hidden": "true" }, `1/${n}`) : null;
+  const who = m.mine || !m.by ? "Your" : friends.shown(m.by) + "'s";
+  const slides = Array.from({ length: n }, (_, i) => {
+    const day = of > 1 ? ` · Day ${at[i] || i + 1} of ${of}` : "";
+    const btn = stamp({ ...m, pillar: (m.pillar || "") + day }, "top", m.id ? `${who} card: ${m.text}` : null);
+    if (m.id) btn.addEventListener("click", () => { const open = btn.getAttribute("aria-expanded") !== "true"; btn.setAttribute("aria-expanded", String(open)); btn.classList.toggle("open", open); });
+    const slide = h("div.mo-slide", { role: n > 1 ? "group" : null, "aria-label": n > 1 ? `Photo ${i + 1} of ${n}` : null }, h("div.mo-tile.photo.big", null, photoImg(m, "full", i)), btn);
+    if (onDouble) doubleTap(slide, (x, y) => onDouble(slide, x, y));
+    zoom(slide, m);
+    return slide;
+  });
+  const strip = h("div.mo-set", null, slides);
+  let at0 = 0, swiped = false;
+  strip.addEventListener("scroll", () => {
+    const i = Math.max(0, Math.min(n - 1, Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth))));
+    if (i === at0) return;
+    at0 = i; if (count) count.textContent = `${i + 1}/${n}`; if (dots) dots.show(i);
+    if (!swiped && m.id) { swiped = true; log("set_swipe", m.mine ? 0 : 1); }   // looked past the first photo (once per moment shown)
+  }, { passive: true });
+  return h("div.mo-photo.mo-setwrap", null, strip, count);
 }
 // Two quick taps on a photo (within 300ms and 30 points of each other, one finger, not on the card's words, which
 // open and fold on a tap). Taps that are part of a pinch or a scroll never count.

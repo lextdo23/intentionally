@@ -128,3 +128,28 @@ export function canSetDate(f, k = dayKey()) {
 export function dateDays(k = dayKey()) {
   return stack(k).filter((x) => x.when && diff(k, x.when) >= 0).map((x) => ({ k: x.when, l: x.label }));
 }
+
+// A card's photos together (alex 2026-12-01, thread "Share a week card's photos together"): a week card can have a
+// photo each day it's ticked (on the drawn day it's the day's own photo; after that, a second photo on that day).
+// cardPhotos(f): the ones taken, in order, each with which tick it was (d, from 1) and its photo key (pk).
+export function cardPhotos(f) {
+  const c = cardAt(f), kd = c && kindOf(c.id);
+  if (!kd || kd.k !== "week") return [];
+  return (c.ticks || []).slice().sort().map((t, i) => ({ k: t, pk: keyFor(t, f), d: i + 1 })).filter((x) => hasPhoto(x.pk));
+}
+// The week cards finished on day k (the last day ticked was k), with their photos: what "Share with friends" offers
+// once the card is done, and what "Share a moment" offers from that day.
+export function finishedSets(k = dayKey()) {
+  const out = [], days = store.get().days;
+  for (const f of Object.keys(days)) {
+    const back = diff(f, k);
+    if (back < 0 || back > AHEAD + 7) continue;
+    const c = cardAt(f), kd = c && kindOf(c.id);
+    if (!kd || kd.k !== "week") continue;
+    const ticks = (c.ticks || []).slice().sort(), n = kd.n || 1;
+    if (ticks.length < n || ticks[ticks.length - 1] !== k) continue;
+    const pics = cardPhotos(f);
+    if (pics.length) out.push({ f, id: c.id, n: Math.max(n, ticks.length), pics });
+  }
+  return out;
+}
