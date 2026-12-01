@@ -1,5 +1,5 @@
 {
- "made": "2026-11-27T04:55:19.406Z",
+ "made": "2026-12-01T11:25:41.003Z",
  "source": "live cards",
  "cards": [
   {
@@ -1254,14 +1254,14 @@
    "for": [
     "In a relationship"
    ],
-   "card": "Thank your partner for one thing they did, on three days this week",
+   "card": "Thank your partner for one thing they did, each day for the next 3 days",
    "why": "Thanks keep you close. Couples felt more connected on days they felt grateful to their partner.",
    "src": "Algoe, Gable and Maisel, 2010",
    "issues": [
     {
      "level": "warning",
      "rule": "F1",
-     "msg": "cut off in What lifts you (21 letters too long)"
+     "msg": "cut off in What lifts you (29 letters too long)"
     }
    ],
    "fits": {
@@ -1272,9 +1272,9 @@
    },
    "room": {
     "hand": 9,
-    "kept": 42,
-    "home": 11,
-    "lifts": -21
+    "kept": 37,
+    "home": 4,
+    "lifts": -29
    }
   },
   {
