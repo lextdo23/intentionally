@@ -76,22 +76,33 @@ function show(c, e) {
   const box = document.createElement("div");
   box.className = "guide" + (c.dim ? " dim" : "") + (rm ? " still" : "");
   box.setAttribute("aria-hidden", "true");
+  // The dim is its own layer, drawn once: the light only slides and turns it, so the phone never redraws the
+  // darkened screen while the light breathes or follows a swaying card (alex 2026-12-02, "Find why Daydeck feels laggy again").
+  if (c.dim) box.append(Object.assign(document.createElement("div"), { className: "guide-dim" }));
   document.body.append(box);
   c.box = box;
   if (c.lift) { c.z = e.style.zIndex; e.style.zIndex = "999"; }
-  // The light follows the element (cards are still dealing, the pill may glide), rotated with it.
+  // How much the element's own breath has grown it just now (the light breathes with it on its own), so following
+  // it never resizes the light every frame.
+  const breath = () => {
+    const p = c.anim && c.anim.effect && c.anim.effect.getComputedTiming().progress;
+    return p == null ? 1 : 1 + 0.12 * (p < 0.5 ? p : 1 - p);
+  };
+  // The light follows the element (cards are still dealing, the pill may glide), rotated with it. It's placed by
+  // sliding and turning only, and only written when something really moved.
+  let last = "", size = "";
   const follow = () => {
     if (cur !== c) return;
     if (!e.isConnected) return clear();
     const r = e.getBoundingClientRect(), cs = getComputedStyle(e), m = new DOMMatrixReadOnly(cs.transform === "none" ? undefined : cs.transform);
     const a = Math.atan2(m.b, m.a), co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
     const ow = e.offsetWidth || r.width, oh = e.offsetHeight || r.height;
-    const s = ow * co + oh * si ? r.width / (ow * co + oh * si) : 1;
-    const w = ow * s, hh = oh * s;
-    box.style.left = `${r.left + r.width / 2 - w / 2}px`; box.style.top = `${r.top + r.height / 2 - hh / 2}px`;
-    box.style.width = `${w}px`; box.style.height = `${hh}px`;
-    box.style.transform = `rotate(${a}rad)`;
-    box.style.borderRadius = `${(parseFloat(cs.borderTopLeftRadius) || 0) * s}px`;
+    const s = (ow * co + oh * si ? r.width / (ow * co + oh * si) : 1) / breath();
+    const w = Math.round(ow * s * 2) / 2, hh = Math.round(oh * s * 2) / 2;
+    const sz = `${w} ${hh} ${Math.round((parseFloat(cs.borderTopLeftRadius) || 0) * s)}`;
+    if (sz !== size) { size = sz; box.style.width = `${w}px`; box.style.height = `${hh}px`; box.style.borderRadius = `${Math.round((parseFloat(cs.borderTopLeftRadius) || 0) * s)}px`; }
+    const t = `translate(${(r.left + r.width / 2 - w / 2).toFixed(1)}px, ${(r.top + r.height / 2 - hh / 2).toFixed(1)}px) rotate(${a.toFixed(4)}rad)`;
+    if (t !== last) { last = t; box.style.transform = t; }
     c.raf = requestAnimationFrame(follow);
   };
   follow();
