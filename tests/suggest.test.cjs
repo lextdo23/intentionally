@@ -83,6 +83,22 @@ const { checker, loadWorker, fakeSql } = require("./helpers.cjs");
   await ella.post("/a/f/profile", { hide: false });
   check(names(await mia.get("/a/f/suggest")).includes("kai"), "until they show them again");
 
+  // ---- Dev tools preview (alex 2026-12-01): what someone new would see, for a dev account that has friends ----
+  env.DEV_NAMES = "devy";
+  const devy = await mk("devy"); await pal(josh, devy); await devy.post("/a/f/nosuggest", { username: "alex" });
+  check((await zoe.get("/a/f/suggest-new")).status === 403, "the preview is for dev accounts only");
+  check((await call("GET", "/a/f/suggest-new")).status === 401, "and never without signing in");
+  r = await devy.get("/a/f/suggest-new");
+  check(r.ok && names(r) === "alex" && r.people[0].maker === true && !r.why, "a dev account with friends (and alex hidden with ×) still sees what someone new would: alex");
+  check(!names(await devy.get("/a/f/suggest")).includes("alex"), "while its own suggestions stay its own");
+  await alex.post("/a/f/profile", { closed: true });
+  r = await devy.get("/a/f/suggest-new");
+  check(names(r) === "" && r.why === "closed", "alex's requests off: nobody, and it says why");
+  await alex.post("/a/f/profile", { closed: false, hide: true });
+  check((await devy.get("/a/f/suggest-new")).why === "hide", "alex's Show my friends off: says so");
+  await alex.post("/a/f/profile", { hide: false });
+  check(names(await devy.get("/a/f/suggest-new")) === "alex", "back on: alex again");
+
   // ---- Deleting an account takes its × list ----
   await call("POST", "/a/delete", {}, mia.tok);
   check(!(await call("GET", "/a/f/suggest", null, mia.tok)).ok, "a deleted account gets nothing");

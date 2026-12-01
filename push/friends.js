@@ -148,6 +148,7 @@ export async function friendRoutes(req, path, body, b, token, reply) {
     case "GET /a/f/person": return out(b.fPerson(token, q.get("u") || ""));
     case "GET /a/f/common": return out(b.fCommonAll(token, q.get("u") || ""));
     case "GET /a/f/suggest": return out(b.fSuggest(token));
+    case "GET /a/f/suggest-new": return out(b.fSuggestNew(token));
     case "POST /a/f/nosuggest": return out(b.fNoSuggest(token, String(body.username || "")));
     case "POST /a/f/ask": return out(b.fAsk(token, String(body.username || "")));
     case "POST /a/f/answer": return out(b.fAnswer(token, String(body.username || ""), !!body.yes));
@@ -358,6 +359,20 @@ export const friendMethods = {
     }
     people.sort((x, y) => y.commonN - x.commonN || (x.name || x.username).localeCompare(y.name || y.username));
     return { ok: true, people: people.slice(0, LIMITS.suggest) };
+  },
+  // Dev tools only (alex 2026-12-01: "i can't check on my dev account if alex shows as a suggested friend"): what a
+  // brand-new person nobody invited would be suggested, ignoring the dev account's own friends, requests and ×s.
+  // When alex wouldn't show, says why: missing (no @alex), adult (18+ not ticked), closed (requests off), hide
+  // ("Show my friends" off). Changes nothing.
+  async fSuggestNew(token) {
+    const g = await this.fGate(token, false); if (g.error) return g;
+    if (!this.isDev(g.u)) return { error: "not_dev", status: 403 };
+    const maker = this.fByName(MAKER);
+    if (!maker) return { ok: true, people: [], why: "missing", maker: MAKER };
+    const p = this.fProf(maker.id);
+    const why = !p.adult ? "adult" : p.closed ? "closed" : p.hide ? "hide" : null;
+    if (why) return { ok: true, people: [], why, maker: MAKER };
+    return { ok: true, people: [this.fCard(maker, { maker: true, common: [], commonN: 0 })], maker: MAKER };
   },
   // × on a suggestion: that person isn't suggested again. Nobody is told.
   async fNoSuggest(token, name) {
