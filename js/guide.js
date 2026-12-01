@@ -43,12 +43,13 @@ export const showing = () => (cur && cur.lit ? cur.id : null);
 //   keep    an element whose taps don't clear the light (the hand, while Keep this one is lit)
 //   lift    raise the element above its neighbours while lit (a card under another card)
 //   where   "home" waits while anything is over home; "flow" only for sheets
-export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = true, keep = null, lift = false, where = "home" } = {}) {
+//   next    called once this light is over (a tap, or away), so a second light can follow the first
+export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = true, keep = null, lift = false, where = "home", next = null } = {}) {
   if (!active(id)) return;
   const find = typeof el === "function" ? el : () => el;
   if (cur && cur.id === id && cur.lit && cur.find() === find()) return;   // already lit: a fresh call leaves it be
   clear();
-  const c = (cur = { id, find, dim, breaths, mark, keep, lift, where, lit: false, t: 0 });
+  const c = (cur = { id, find, dim, breaths, mark, keep, lift, where, next, lit: false, t: 0 });
   const arm = () => { clearTimeout(c.t); c.t = setTimeout(fire, wait); };
   const fire = () => {
     if (cur !== c) return;
@@ -60,7 +61,7 @@ export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = tru
   c.down = (ev) => {
     if (cur !== c) return;
     const e = c.find(), inEl = e && e.contains(ev.target);
-    if (!c.lit) { if (inEl) { done(id); clear(); } else arm(); return; }
+    if (!c.lit) { if (inEl) { done(id); clear(); c.next && c.next(); } else arm(); return; }
     if (c.keep && c.keep.contains(ev.target) && !inEl) return;
     end(inEl ? "tap" : "away", !inEl || c.mark);
   };
@@ -109,6 +110,7 @@ function end(how, markIt) {
   if (markIt) done(c.id);
   log("guide", { s: c.id, a: how });
   clear();
+  c.next && c.next();
 }
 export function clear() {
   const c = cur; if (!c) return;

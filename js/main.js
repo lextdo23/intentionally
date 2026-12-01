@@ -495,7 +495,6 @@ function render(moment) {
     h("div.col", { style: { gap: "4px" } }));   // keeps the gap above the pill the card is centred against
   placeSun(t, ended);
   if (moment === "end" && crumbs.offerOK()) crumbsWhenFree();
-  else if (moment === "end" && when.offerOK()) whenFree(() => when.offerOK() && when.setup(() => render(), "offer"));   // after the second End your day
   testBar();
   if (moment === "sleep" && handOff.kept) landCard();   // a week card's day: it was shown after the check-in, then set down here
   else if (moment === "sleep") riseCard();   // back from the sleep check-in: the card rises out of the glow

@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { dayKey, keyDate, addDays } from "./util.js";
 import { card as cardOf, dayOfUse } from "./deck.js";
 import * as later from "./later.js";
+import { AFTER } from "./when.js";
 import * as morning from "./morning.js";
 
 const SERVICE = "https://intentionally-push.lextdo.workers.dev";
@@ -77,7 +78,7 @@ function nextAt(hhmm, done) {
 // work": 12:30pm, then 3 hours before your evening nudge. Kept the card after 12:30? Then 3 hours after keeping
 // it, and 3 hours after that. Never within an hour of the evening nudge, never on a rest day, and none at all
 // once the card is done. Only for people who have morning or evening nudges on. A card kept for a moment (js/when.js)
-// gets one reminder 30 minutes after it instead, and a card kept for Now none.
+// gets one reminder 10 minutes after it instead, and a card kept for Now none.
 // Today's time for a running week card (js/when.js keepWeek), with whether today is already ticked. Read straight from
 // the days, so the charts' sums can load this file without the card screens.
 function weekToday(s, k) {
@@ -94,17 +95,17 @@ export function cardTimes(s = store.get(), at = Date.now(), evenIfDone = false) 
   if (wk && n.card.on && (n.am.on || n.pm.on) && !d.rest && d.mood == null) {
     if (wk.ticked && !evenIfDone) return [];
     if (wk.when === "now" || wk.wt == null) return [];
-    const x = keyDate(k); x.setHours(0, wk.wt + 30, 0, 0);
+    const x = keyDate(k); x.setHours(0, wk.wt + AFTER, 0, 0);
     return [x.getTime()].filter((t) => t > at);
   }
   if (!n.card.on || !(n.am.on || n.pm.on) || d.rest || !d.card || !d.card.id || (d.card.done && !evenIfDone)) return [];
   const on = (hhmm) => { const [h, m] = hhmm.split(":").map(Number), x = keyDate(k); x.setHours(h, m, 0, 0); let t = x.getTime(); if (h < 4) t += DAY; return t; };
   const eve = on(n.pm.on ? n.pm.t : "21:00"), lunch = on("12:30"), kept = d.card.at || at;
-  // Choosing when (alex 2026-11-28, js/when.js): a card kept for a moment gets one backup reminder 30 minutes after
+  // Choosing when (alex 2026-11-28, js/when.js): a card kept for a moment gets one backup reminder 10 minutes after
   // it, in place of the two fixed ones; a card kept for Now gets none. Before the evening nudge only.
   if (d.card.when) {
     if (d.card.when === "now" || d.card.wt == null) return [];
-    const x = keyDate(k); x.setHours(0, d.card.wt + 30, 0, 0);
+    const x = keyDate(k); x.setHours(0, d.card.wt + AFTER, 0, 0);
     return [x.getTime()].filter((t) => t > at && t < eve);
   }
   const times = kept <= lunch ? [lunch, eve - 3 * HOUR] : [kept + 3 * HOUR, kept + 6 * HOUR];

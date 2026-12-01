@@ -371,7 +371,11 @@ function big(st, id, { own = false } = {}) {
     [roundBtn("back", "Back to the three", () => hand(st, false)), where("Today's card"), spacer()],
     [h("div.rise", null, holder)],
     [helpers, doneBtn, LIFELINE()]));
-  guide.light(doneBtn, "kept", { wait: 5000, where: "flow" });   // day one: Done, after time to read the card
+  // Day one: the first time the "I'll do it at" line shows, its time breathes (js/guide.js, alex 2026-12-01); then Done
+  // lights, after time to read the card. Only one light at a time.
+  const lightDone = () => guide.light(doneBtn, "kept", { wait: 5000, where: "flow" });
+  const timeBox = helpers.querySelector(".when-box");
+  if (timeBox && guide.active("when")) guide.light(timeBox, "when", { wait: 1500, where: "flow", next: lightDone }); else lightDone();
 }
 
 // A week card's day (alex 2026-12-01, one card at a time): while a week card runs there's nothing to draw, so after the
