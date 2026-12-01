@@ -19,7 +19,6 @@ import * as when from "./when.js";
 import * as later from "./later.js";
 import * as firstday from "./firstday.js";
 import * as guide from "./guide.js";
-import * as later from "./later.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.

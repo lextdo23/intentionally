@@ -106,3 +106,10 @@ Add the tag to `cards/RULES.md` and make the card checker require it (see "Cards
 - Moments are asked after the second End your day (alex 2026-11-28), so night one stays quiet like Crumbs and the tester invite.
 - Own cards picked with an extra ("Pick my own") don't get a moment yet.
 - Moment times in the setup sheet step in 15 minutes.
+
+## Update, 2026-12-01 (built; replaces the "Keep it for" and setup parts above)
+- Times asked after the **third** End your day; Crumbs moved to the second.
+- Setup is a timeline sheet: three common times on (Lunch, After work or class, After dinner), grey time boxes to tap, "Add your own" (12 letters).
+- The hand is a plain "Keep this one"; the kept card says "I'll do it at [time ↕]" above Done, with a picker sheet (today's times, Now, Change your times). "Make it smaller" removed for now.
+- One card at a time: no new draw while a week card runs (`later.running`); date cards don't block. Week-card mornings show the week card on "Today's card" with its own time for that day (`d.wk`), then it lands on home.
+- See CLAUDE.md "Choosing when to do the card" for the full, current description.
