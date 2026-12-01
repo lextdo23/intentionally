@@ -8,6 +8,7 @@
 // way, and tidy() cleans photos saved before this. They never go to the tester service:
 // tester mode only hears "a photo was added / removed", never the picture. Save a copy carries them in the file the
 // person keeps, and Restore from a file puts them back (alex 2026-11-20).
+import * as sandbox from "./sandbox.js";
 import { h, dayKey, keyDate, addDays, DAY_NAME, MONTH, MOODS, MOOD_COL, reduceMotion, hoursWords, sleepMins } from "./util.js";
 import * as store from "./store.js";
 import * as deck from "./deck.js";
@@ -15,7 +16,7 @@ import { log } from "./tester.js";
 import { openSheet, roundBtn } from "./ui.js";
 import { HOW } from "./deck.js";
 
-const DB = "daydeck-photos", OS = "p";
+const DB = "daydeck-photos" + (sandbox.on() ? "-sandbox" : ""), OS = "p";   // a dev rehearsal keeps its own photos (js/sandbox.js)
 export const W = 1080, H = 1512, TW = 300, TH = 420;        // the card's shape, 5 by 7
 
 // ---------------- Keeping the pictures ----------------

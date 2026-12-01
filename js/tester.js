@@ -5,7 +5,9 @@
 // RULE FOR NEW FEATURES: report what people do with log("name", value). Values are numbers or words from
 // the app's own lists, never anything the person typed. If a feature needs a new KIND of data that the
 // consent screen below doesn't cover, add it to SHARED and bump CONSENT so testers are asked again.
+import * as sandbox from "./sandbox.js";
 import * as store from "./store.js";
+import { isOpen } from "./levels.js";
 import { now } from "./clock.js";
 import { dayKey } from "./util.js";
 import { SLEEP_TAGS, SLEEP_MORE, FEELINGS } from "./words.js";
@@ -27,7 +29,7 @@ const t = () => store.get().tester;
 // alex's own test accounts never send tester data, even if tester mode is on (alex 2026-11-22). Read straight from
 // the account's own storage (js/account.js), since account.js already uses this file.
 const testAccount = () => { try { const a = JSON.parse(localStorage.getItem("daydeck-account")); return !!(a && a.user && a.user.test); } catch { return false; } };
-export const on = () => !!(t() && t().on && t().consent >= CONSENT) && !testAccount();
+export const on = () => !!(t() && t().on && t().consent >= CONSENT) && !testAccount() && !sandbox.on();   // never from a dev rehearsal (js/sandbox.js)
 export const code = () => t() && t().code;
 // A tester who agreed to an older consent screen: asked again before anything more is sent (js/tester-sheet.js askAgain).
 export const needsAsk = () => !!(t() && t().on && t().code && (t().consent || 0) < CONSENT);
@@ -140,8 +142,10 @@ async function version() {
 // phone allows notifications at all ("yes" / "no"). Choices only, under the tester code, like everything else here.
 function switches(s) {
   const n = s.notify || {}, at = (x) => (x ? (x.on ? x.t : "off") : "off");
+  // Friends is open for everyone from day one (alex 2026-11-28), so this no longer waits on home having drawn the pill:
+  // reading the page sent "-" (shown as "Friends not open") if the phone reported before home was on screen.
   let fr = "-";
-  if (document.body.classList.contains("friends-open")) {
+  if (isOpen("friends")) {
     try { const l = JSON.parse(localStorage.getItem("daydeck-friends")) || {}; fr = l.pings === true || (l.pings == null && !l.pingAsk) ? "on" : "off"; } catch { fr = "on"; }
   }
   return { am: at(n.am), pm: at(n.pm), card: n.card && n.card.on === false ? "off" : "on", fr,
@@ -204,6 +208,7 @@ async function nudges() {
 let openAt = null;
 export async function opened() {
   finishForget();
+  if (openAt != null) return;   // already open (the phone can say "visible" twice): one open, one visit
   openAt = now();
   const fromNudge = new URLSearchParams(location.search).get("from") === "nudge";
   log("open", fromNudge ? "nudge" : undefined);
@@ -211,7 +216,12 @@ export async function opened() {
   send();
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.nudge) log("open", "nudge"); });
+// Parts of the app that keep a tally through a visit (like how many friends' moments were read, js/moments.js)
+// log it here, just before "close", so it counts toward the visit it happened in.
+const leaving = [];
+export const beforeLeave = (fn) => leaving.push(fn);
 export function left() {
+  for (const fn of leaving) { try { fn(); } catch { /* never stop leaving */ } }
   if (openAt != null) log("close", Math.max(0, Math.min(14400, Math.round((now() - openAt) / 1000))));
   openAt = null;
   send(true);

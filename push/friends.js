@@ -54,7 +54,7 @@ export const PINGS = { gap: HOUR, quietFrom: 22, quietTo: 8, ttl: 6 * HOUR, bund
 // Paced by kind (alex 2026-11-28, research: bundling lowers stress, people value what's aimed at them): requests,
 // comments, replies and shared dates come as soon as the rules allow; friends' new moments and "I see you"s wait for
 // one of two bundles a day (1pm and 7pm where that phone is). Whatever is waiting goes in the same notification.
-export const LIMITS = { friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000 };
+export const LIMITS = { newAcct: 3 * DAY, friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000 };
 const PICS = ["flower", "smile", "frog", "cat", "bunny", "bear", "chick", "sprout"];
 const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"];
 // The one person suggested to someone who found Daydeck on their own (alex 2026-11-28): alex, who made it.
@@ -67,8 +67,8 @@ const KEEP_DONE = 90 * DAY, HOLD_AT = 3;
 const LOOK_IDS = ["daydeck", "cherry", "mono", "matcha", "mushroom", "pals", "chrome"];
 // Set-a-date cards that can be shared (card number -> its short name, as LATER in js/later.js). A new one goes in both.
 export const PLAN_CARDS = { 88: "Date night", 57: "Family meal", 60: "Family visit", 32: "Weekend plan", 563: "Weekend fun", 540: "Hobby class", 534: "Evening for fun", 523: "Careers chat", 482: "Holiday at home",
-  388: "Parkrun", 30: "Food at yours", 399: "Neighbours over", 6: "Hang out", 586: "Sunrise or sunset" };
-export const PLAN_LIMITS = { guests: 5, ahead: 60, keep: 3, owned: 20 };
+  388: "Parkrun", 30: "Food at yours", 399: "Neighbours over", 6: "Hang out", 586: "Sunrise or sunset", 25: "Come along" };
+export const PLAN_LIMITS = { guests: 5, ahead: 60, keep: 3, owned: 20, note: 60 };
 const ymd = (t) => new Date(t).toISOString().slice(0, 10);
 const shortDay = (k) => { const d = new Date(k + "T12:00:00Z"); return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}`; };
 const MOOD_WORDS = ["awful", "rough", "low", "okay", "good", "really good", "great"];   // the app's own mood words, in words only
@@ -116,11 +116,13 @@ export function friendTables(sql) {
     CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, owner TEXT, card INTEGER, day TEXT, made TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS pguests (plan TEXT, who TEXT, state TEXT, at INTEGER, PRIMARY KEY (plan, who));
     CREATE TABLE IF NOT EXISTS nosuggest (owner TEXT, who TEXT, at INTEGER, PRIMARY KEY (owner, who));
-    CREATE TABLE IF NOT EXISTS kept (user TEXT, day TEXT, card INTEGER, at INTEGER, PRIMARY KEY (user, day));`);
+    CREATE TABLE IF NOT EXISTS kept (user TEXT, day TEXT, card INTEGER, at INTEGER, PRIMARY KEY (user, day));
+    CREATE TABLE IF NOT EXISTS refs (newbie TEXT PRIMARY KEY, inviter TEXT, at INTEGER, started INTEGER, got_new INTEGER, got_inv INTEGER);`);
   // Reports can be about a comment (2026-11-26). Books made before then get the column added once.
   try { sql.exec("ALTER TABLE reports ADD COLUMN comment TEXT"); } catch { /* already there */ }
   // Replies (alex 2026-11-26): parent is the comment a reply sits under, rto who it answers. Added once to older books.
   try { sql.exec("ALTER TABLE comments ADD COLUMN parent TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE plans ADD COLUMN note TEXT"); } catch { /* already there */ }   // a shared date's short note (alex 2026-11-30)
   try { sql.exec("ALTER TABLE comments ADD COLUMN rto TEXT"); } catch { /* already there */ }
 }
 
@@ -149,6 +151,8 @@ export async function friendRoutes(req, path, body, b, token, reply) {
     case "POST /a/f/block": return out(b.fBlock(token, String(body.username || ""), body.undo === true));
     case "POST /a/f/invite": return out(b.fInvite(token));
     case "POST /a/f/join": return out(b.fJoin(token, String(body.t || "")));
+    case "POST /a/f/started": return out(b.fStarted(token));
+    case "POST /a/f/friendboxes": return out(b.fFriendBoxes(token));
     case "POST /a/f/share": return out(b.mShare(token, body));
     case "POST /a/f/unshare": return out(b.mUnshare(token, String(body.id || "")));
     case "GET /a/f/feed": return out(b.mFeed(token));
@@ -449,11 +453,36 @@ export const friendMethods = {
     const them = inv && this.one("SELECT * FROM users WHERE id = ?", inv.user);
     if (!them || this.fBlocked(me.id, them.id)) return { error: "old_invite" };
     if (them.id === me.id) return { ok: true, state: "you" };
+    // A brand new account that came through someone's link: noted once (the first link counts), for the friend box.
+    if (Date.now() - (me.made || 0) < LIMITS.newAcct && !this.one("SELECT 1 AS x FROM refs WHERE newbie = ?", me.id))
+      this.sql.exec("INSERT INTO refs (newbie, inviter, at, started, got_new, got_inv) VALUES (?, ?, ?, 0, 0, 0)", me.id, them.id, Date.now());
     const state = this.fState(me.id, them.id);
     if (state === "friends") return { ok: true, state, person: this.fCard(them) };
     if (state === "asked") { this.fBefriend(me.id, them.id); return { ok: true, state: "friends", person: this.fCard(them) }; }
     this.sql.exec("INSERT OR IGNORE INTO asks (f, t, at) VALUES (?, ?, ?)", them.id, me.id, Date.now());
     return { ok: true, state: "asks_you", person: this.fCard(them) };
+  },
+
+  // ---------------- Friend boxes (alex 2026-11-29, thread "Grow Daydeck through friend referrals") ----------------
+  // Someone new who came through a friend's link does their first card: both of them get a friend box. The phone
+  // says so once (fStarted); each phone then collects its own box (fFriendBoxes), which hands it over only once.
+  // Under 18s get theirs too: it's about starting Daydeck, not about Friends, so neither needs the 18+ tick.
+  async fStarted(token) {
+    const g = await this.fGate(token, false); if (g.error) return g;
+    this.sql.exec("UPDATE refs SET started = ? WHERE newbie = ? AND started = 0", Date.now(), g.u.id);
+    return { ok: true };
+  },
+  async fFriendBoxes(token) {
+    const g = await this.fGate(token, false); if (g.error) return g;
+    const me = g.u.id, boxes = [];
+    const name = (id) => { const u = this.one("SELECT * FROM users WHERE id = ?", id); if (!u) return null; const c = this.fCard(u); return c.name || c.username; };
+    const mine = this.one("SELECT * FROM refs WHERE newbie = ? AND started > 0 AND got_new = 0", me);
+    if (mine) { const n = name(mine.inviter); if (n) boxes.push({ from: n, who: "new" }); this.sql.exec("UPDATE refs SET got_new = 1 WHERE newbie = ?", me); }
+    for (const r of this.rows("SELECT * FROM refs WHERE inviter = ? AND started > 0 AND got_inv = 0", me)) {
+      const n = name(r.newbie); if (n) boxes.push({ from: n, who: "inviter" });
+      this.sql.exec("UPDATE refs SET got_inv = 1 WHERE newbie = ?", r.newbie);
+    }
+    return { ok: true, boxes };
   },
 
   // ---------------- Moments ----------------
@@ -693,6 +722,11 @@ export const friendMethods = {
       if (!c || !row || c.who === me.id || !this.cMoment(me.id, row.id) || !this.cMay(c, me.id, row.owner)) return { error: "not_found", status: 404 };
       const d = JSON.parse(row.data), on = this.one("SELECT name FROM users WHERE id = ?", row.owner);
       who = c.who; comment = c.id; snap = { comment: c.text, on: { by: on ? on.name : "", kind: d.kind, text: d.text || "", cap: d.cap || "" } };
+    } else if (body.plan) {
+      // A friend's shared date with a note (alex 2026-11-30): reported as the person, with a copy of the invite.
+      const pl = this.one("SELECT p.* FROM plans p JOIN pguests g ON g.plan = p.id WHERE p.id = ? AND g.who = ?", String(body.plan), me.id);
+      if (!pl || pl.owner === me.id) return { error: "not_found", status: 404 };
+      who = pl.owner; snap = { invite: { what: PLAN_CARDS[pl.card] || "", day: pl.day, note: pl.note || "" } };
     } else if (body.moment) {
       const row = this.one("SELECT * FROM moments WHERE id = ?", String(body.moment));
       if (!row || row.owner === me.id || !this.fIsPal(me.id, row.owner)) return { error: "not_found", status: 404 };
@@ -754,6 +788,7 @@ export const friendMethods = {
     this.sql.exec("DELETE FROM asks WHERE f = ? OR t = ?", id, id);
     this.sql.exec("DELETE FROM blocks WHERE owner = ? OR who = ?", id, id);
     this.sql.exec("DELETE FROM invites WHERE user = ?", id);
+    this.sql.exec("DELETE FROM refs WHERE newbie = ? OR inviter = ?", id, id);
     this.sql.exec("DELETE FROM nosuggest WHERE owner = ? OR who = ?", id, id);
     this.sql.exec("DELETE FROM sees WHERE who = ? OR moment IN (SELECT id FROM moments WHERE owner = ?)", id, id);
     this.sql.exec("DELETE FROM comments WHERE who = ? OR moment IN (SELECT id FROM moments WHERE owner = ?)", id, id);
@@ -816,7 +851,9 @@ export const friendMethods = {
       .map((g) => ({ g, u: this.one("SELECT * FROM users WHERE id = ?", g.who) })).filter((x) => x.u && (!meId || x.u.id === meId || this.fIsPal(meId, x.u.id)))
       .map((x) => this.fCard(x.u, { state: x.g.state }));
   },
-  plOut(p, meId) { return { id: p.id, card: p.card, day: p.day, made: p.made, guests: this.plGuests(p.id, meId) }; },
+  plOut(p, meId) { return { id: p.id, card: p.card, day: p.day, made: p.made, note: p.note || "", guests: this.plGuests(p.id, meId) }; },
+  // A shared date's note for a guest: hidden while the person who made it has their sharing paused.
+  plNote(p) { return p.note && !this.one("SELECT 1 AS x FROM paused WHERE user = ?", p.owner) ? p.note : ""; },
   // Your own shared dates (with who's in and who hasn't answered), and the ones friends invited you to.
   async plList(token) {
     const g = await this.fGate(token); if (g.error) return g;
@@ -824,18 +861,19 @@ export const friendMethods = {
     const mine = this.rows("SELECT * FROM plans WHERE owner = ? ORDER BY day", me.id).map((p) => this.plOut(p, me.id));
     const invited = this.rows("SELECT p.*, g.state FROM pguests g JOIN plans p ON p.id = g.plan WHERE g.who = ? ORDER BY p.day", me.id)
       .filter((p) => this.fIsPal(me.id, p.owner) && !this.fBlocked(me.id, p.owner))
-      .map((p) => ({ id: p.id, card: p.card, day: p.day, made: p.made, state: p.state, by: this.fCard(this.one("SELECT * FROM users WHERE id = ?", p.owner)),
+      .map((p) => ({ id: p.id, card: p.card, day: p.day, made: p.made, state: p.state, note: this.plNote(p), by: this.fCard(this.one("SELECT * FROM users WHERE id = ?", p.owner)),
         others: this.plGuests(p.id, me.id).filter((x) => x.username !== me.name && x.state === "in") }));
     return { ok: true, mine, invited };
   },
-  // Make or change a shared date: { id (to change one), card, day, made (the day the card was drawn), guests: [usernames] }.
+  // Make or change a shared date: { id (to change one), card, day, made (the day the card was drawn), guests: [usernames],
+  // note (optional, up to 60: what and where, alex 2026-11-30; plain text, kept with the plan and gone with it) }.
   // Only friends who ticked 18+ can be invited, up to 5. New guests get an invite; a new date tells everyone invited;
   // someone taken off the list is told only if they had said "I'm in".
   async plSave(token, body) {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, card = Number(body && body.card), day = String((body && body.day) || ""), made = String((body && body.made) || "");
     if (!PLAN_CARDS[card] || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{4}-\d{2}-\d{2}$/.test(made)) return { error: "bad_plan" };
-    const t = Date.now();
+    const t = Date.now(), note = body.note === undefined ? undefined : tidyText(body.note, PLAN_LIMITS.note);
     if (day < ymd(t - 2 * DAY) || day > ymd(t + PLAN_LIMITS.ahead * DAY)) return { error: "bad_plan" };
     this.plTidy();
     let p = body.id ? this.one("SELECT * FROM plans WHERE id = ? AND owner = ?", String(body.id), me.id) : null;
@@ -844,12 +882,13 @@ export const friendMethods = {
       .map((n) => this.fByName(n)).filter((u) => u && u.id !== me.id && this.fIsPal(me.id, u.id) && !this.fBlocked(me.id, u.id) && this.fProf(u.id).adult);
     if (!p) {
       const id = "p" + this.newToken().replace(/[^A-Za-z0-9]/g, "").slice(0, 15);
-      this.sql.exec("INSERT INTO plans (id, owner, card, day, made, at) VALUES (?, ?, ?, ?, ?, ?)", id, me.id, card, day, made, t);
+      this.sql.exec("INSERT INTO plans (id, owner, card, day, made, at, note) VALUES (?, ?, ?, ?, ?, ?, ?)", id, me.id, card, day, made, t, note || null);
       p = this.one("SELECT * FROM plans WHERE id = ?", id);
     } else if (p.day !== day || p.card !== card) {
       this.sql.exec("UPDATE plans SET day = ?, card = ? WHERE id = ?", day, card, p.id);
       for (const x of this.rows("SELECT who FROM pguests WHERE plan = ?", p.id)) await this.pPlan(x.who, `pm:${p.id}`);
     }
+    if (note !== undefined && note !== (p.note || "")) this.sql.exec("UPDATE plans SET note = ? WHERE id = ?", note || null, p.id);   // changing the note tells nobody
     const had = this.rows("SELECT who, state FROM pguests WHERE plan = ?", p.id), keep = new Set(want.map((u) => u.id));
     for (const x of had) if (!keep.has(x.who)) {
       this.sql.exec("DELETE FROM pguests WHERE plan = ? AND who = ?", p.id, x.who);
@@ -917,9 +956,11 @@ export const friendMethods = {
     const lines = [a, ...(news.plans || []), y, c, s, m].filter(Boolean);
     return { kind: "friends", title: lines[0] || "", body: lines.slice(1).join("\n"), n: news.moments + news.asks.length + news.comments + news.replies };
   },
-  // When this phone may next be pinged: an hour after the last one, and never in its night (10pm to 8am).
-  pDue(row, t = Date.now()) {
-    t = Math.max(t, (row.last || 0) + PINGS.gap);
+  // When this phone may next be pinged: never in its night (10pm to 8am), and for moments and "I see you"s an hour
+  // after the last one. Requests, comments, replies and shared dates skip the hour (alex 2026-11-30: "always come,
+  // doesn't need to be built up").
+  pDue(row, t = Date.now(), gap = true) {
+    if (gap) t = Math.max(t, (row.last || 0) + PINGS.gap);
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-AU", { timeZone: row.tz || "Australia/Sydney", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" })
       .formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
     const h = parts.hour % 24, past = (parts.minute * 60 + parts.second) * 1000;
@@ -936,9 +977,9 @@ export const friendMethods = {
     const next = PINGS.bundles.map((h) => h * HOUR).find((x) => x >= into);
     return next != null ? at + next - into : at + 24 * HOUR - into + PINGS.bundles[0] * HOUR;
   },
-  // When to tell this phone, with one more thing waiting: straight away (direct) or at the next bundle, but never
-  // later than a time already set.
-  pWhen(r, direct) { const t = direct ? this.pDue(r) : this.pSlot(r); return r.due ? Math.min(r.due, t) : t; },
+  // When to tell this phone, with one more thing waiting: straight away (direct: requests, comments, replies and
+  // shared dates, outside its night) or at the next bundle, but never later than a time already set.
+  pWhen(r, direct) { const t = direct ? this.pDue(r, Date.now(), false) : this.pSlot(r); return r.due ? Math.min(r.due, t) : t; },
   // A new moment (not an edit): every friend who turned notifications on (and hasn't hidden this person) gets told
   // about it, in time. Each phone keeps the list of moments waiting to be told (at most 50).
   async pQueue(ownerId, momentId) {
@@ -950,7 +991,7 @@ export const friendMethods = {
     await this.pWake();
   },
   // A new friend request (alex 2026-11-26: one Friends switch covers everything social). Kept in the same waiting
-  // list as moments, marked "r:" with who asked, and told by the same rules: one an hour, never at night.
+  // list as moments, marked "r:" with who asked, and told straight away (never at night).
   async pAsk(fromId, toId) {
     const r = this.one("SELECT * FROM fpings WHERE user = ?", toId);
     if (!r) return;

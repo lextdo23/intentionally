@@ -20,8 +20,14 @@ import { openBox, waiting as boxesWaiting } from "./boxes.js";
 import * as crumbs from "./crumbs.js";
 import * as notifCard from "./notif-card.js";
 import * as later from "./later.js";
+import * as sandbox from "./sandbox.js";
+import { SLEEP_TAGS } from "./words.js";
+import { morning, evening } from "./checkin.js";
+import { openDraw } from "./draw.js";
+import * as guide from "./guide.js";
 
-export const isDev = () => { const u = account.user(); return !!(u && u.dev); };
+// A dev account, or a new-user rehearsal it started (js/sandbox.js: the pretend new person has no dev account of its own).
+export const isDev = () => { const u = account.user(); return !!((u && u.dev) || sandbox.on()); };
 
 const T = () => { const s = store.get(); return (s.test = s.test || { offset: 0 }); };
 // The clock: test mode already moves now() by st.test.offset days; dev tools use parts of a day too.
@@ -59,6 +65,74 @@ export function eveningFor(k, mood = 3 + Math.floor(Math.random() * 3)) {
 export function fullDay(k) { morningFor(k); cardDoneFor(k); eveningFor(k); }
 export function restFor(k) { const d = day(k); delete d.card; d.rest = true; }
 export function clearDay(k) { delete store.get().days[k]; }
+// ---------- Types of day (alex 2026-11-29: "simulate types of days") ----------
+// Each type writes the day the way a person having that day would: how they slept, the card, how it felt, the evening.
+// mood 0-6 (Awful … Great), rested 0-4, hours asleep, card: "done" / "drawn" / "rest" / null, felt words.
+export const DAY_TYPES = {
+  great: { name: "Great day", mood: 6, rested: 4, hrs: 8.25, card: "done", felt: ["Enjoyed it", "More energy"] },
+  good: { name: "Good day", mood: 5, rested: 3, hrs: 7.75, card: "done", felt: ["Enjoyed it"] },
+  okay: { name: "Okay day", mood: 3, rested: 2, hrs: 7, card: "done", felt: ["Glad it's done"] },
+  low: { name: "Low day", mood: 2, rested: 1, hrs: 6, card: "done", felt: ["Hard"], tags: 1 },
+  rough: { name: "Rough day", mood: 1, rested: 1, hrs: 5.5, card: "drawn", tags: 2 },
+  awful: { name: "Awful day", mood: 0, rested: 0, hrs: 4.5, card: null, tags: 2 },
+  rest: { name: "Rest day", mood: 3, rested: 2, hrs: 8.5, card: "rest" },
+  badnight: { name: "Bad night, okay day", mood: 3, rested: 0, hrs: 4.75, card: "done", felt: ["Proud of myself"], tags: 2 },
+  morning: { name: "Morning only", rested: 2, hrs: 7, card: null, noEvening: 1 },
+  cardonly: { name: "Card, no evening", rested: 3, hrs: 7.5, card: "done", felt: ["Calmer"], noEvening: 1 },
+  missed: { name: "Missed day" },
+};
+export function typedDay(k, type) {
+  const T0 = DAY_TYPES[type]; if (!T0) return;
+  clearDay(k);
+  if (type === "missed") return;
+  const d = day(k), bed = 23 * 60 - Math.round(((T0.hrs - 7) * 60) / 2 / 5) * 5, wake = (bed + Math.round((T0.hrs * 60) / 5) * 5) % 1440;
+  d.sleep = { bed: (bed + 1440) % 1440, wake, rested: T0.rested, tags: SLEEP_TAGS.slice(0, T0.tags || 0) };
+  if (T0.card === "rest") d.rest = true;
+  else if (T0.card) {
+    drawFor(k);
+    if (T0.card === "done" && d.card && d.card.id) Object.assign(d.card, { done: true, felt: T0.felt.slice(), how: deck.howFromFelt(T0.felt) });
+  }
+  if (!T0.noEvening && T0.mood != null) eveningFor(k, T0.mood);
+}
+// A week of days, oldest first, ending yesterday.
+export const WEEKS = {
+  good: { name: "Good week", days: ["good", "great", "okay", "good", "rest", "good", "great"] },
+  rough: { name: "Rough week", days: ["low", "rough", "okay", "awful", "low", "missed", "rough"] },
+  mixed: { name: "Up and down", days: ["great", "low", "okay", "rough", "good", "badnight", "okay"] },
+  patchy: { name: "Patchy week", days: ["good", "missed", "morning", "missed", "cardonly", "okay", "missed"] },
+};
+export function typedWeek(k, w) { WEEKS[w].days.forEach((t, i) => typedDay(addDays(k, i - 7), t)); }
+
+// ---------- New-user rehearsal (js/sandbox.js) ----------
+// Sets this phone's real data aside and starts again as a brand-new person, at a chosen hour (null: now), so setup and
+// the first days can be gone through for real. The first start keeps the real data; starting over from inside a
+// rehearsal keeps that same real copy. Ending puts the real data back exactly as it was.
+const appKeys = () => Object.keys(localStorage).filter((x) => x.startsWith("daydeck") && !x.startsWith("daydeck-tester-"));
+export function startNewUser(hr = null) {
+  if (!sandbox.on()) { const real = {}; appKeys().forEach((x) => (real[x] = localStorage.getItem(x))); localStorage.setItem(sandbox.REAL, JSON.stringify(real)); }
+  appKeys().forEach((x) => localStorage.removeItem(x));
+  localStorage.setItem(sandbox.FLAG, "1");
+  if (hr != null) {   // the pretend clock, so day one can start in the morning, the afternoon or late at night
+    const n = new Date(Date.now() - 4 * 3600e3), at = new Date(n.getFullYear(), n.getMonth(), n.getDate(), hr, 0, 0, 0); if (hr < 4) at.setDate(at.getDate() + 1);
+    localStorage.setItem("daydeck", JSON.stringify({ test: { offset: (at.getTime() - Date.now()) / DAY } }));
+  }
+  try { indexedDB.deleteDatabase("daydeck-photos-sandbox"); } catch { /* none yet */ }
+  store.freeze();
+}
+export function endNewUser() {
+  let real = null; try { real = JSON.parse(localStorage.getItem(sandbox.REAL)); } catch { /* none */ }
+  if (real) { appKeys().forEach((x) => localStorage.removeItem(x)); Object.entries(real).forEach(([x, v]) => localStorage.setItem(x, v)); }
+  localStorage.removeItem(sandbox.FLAG); localStorage.removeItem(sandbox.REAL);
+  try { indexedDB.deleteDatabase("daydeck-photos-sandbox"); } catch { /* none */ }
+  store.freeze();
+}
+const reload = () => location.reload();
+// A thin line at the very top while rehearsing, over everything (setup too), so it's never mistaken for the real account.
+export function banner() {
+  document.querySelector(".dev-banner")?.remove();
+  if (sandbox.on()) document.body.append(h("div.dev-banner", { "aria-hidden": "true" }, `New-user rehearsal · any email · code ${sandbox.CODE}`));
+}
+
 // Removes every day dev tools or test mode made up (dev: 1 or sample: 1). Real days are never touched.
 export function removeSimulated() {
   const s = store.get(); let n = 0;
@@ -121,7 +195,8 @@ export function resetTips() { const m = store.get().levels = store.get().levels 
 // ---------- The button and the sheet ----------
 export function button(rerender) {
   if (!isDev()) return null;
-  return h("button.devbtn", { "aria-label": "Dev tools", onclick: () => open(rerender) }, "DEV");
+  banner();
+  return h("button.devbtn" + (sandbox.on() ? ".rehearse" : ""), { "aria-label": "Dev tools", onclick: () => open(rerender) }, sandbox.on() ? "DEV · NEW" : "DEV");
 }
 
 export function open(rerender) {
@@ -141,13 +216,23 @@ export function open(rerender) {
       panel.replaceChildren(
         h("span.grabber", { "aria-hidden": "true" }),
         h("h2", null, "Dev tools"),
-        h("p.dev-note", null, "Only this account sees these. Made-up days back up like real ones; remove them below."),
+        h("p.dev-note", null, sandbox.on() ? "Rehearsing as a new user. Nothing leaves the phone, and your real account comes back as it was." : "Only this account sees these. Made-up days back up like real ones; remove them below."),
+        sec("New user", sandbox.on()
+          ? h("p.dev-now", null, "Sign up with any email and the code ", h("b", null, sandbox.CODE), ". An email with +back in it acts as \"I already have an account\". The username \"taken\" shows a taken name.")
+          : h("p.dev-now", null, "Start again as a brand-new person: setup, sign-up with a dummy email and code, and the first days. Your real account is set aside on this phone and nothing is sent."),
+          row(b(sandbox.on() ? "Start over now" : "Start as new user now", () => { startNewUser(); reload(); }),
+            b("… at 8 am", () => { startNewUser(8); reload(); }), b("… at 1 pm", () => { startNewUser(13); reload(); }), b("… at 9 pm", () => { startNewUser(21); reload(); })),
+          sandbox.on() ? row(b("Back to my real account", () => { endNewUser(); reload(); })) : null),
         sec("Time", h("p.dev-now", null, when, off ? h("span", null, ` · ${off > 0 ? "+" : ""}${(Math.round(off * 10) / 10)} days`) : h("span", null, " · real time")),
           row(b("− 1 day", () => shift(-1)), b("+ 1 day", () => shift(1)), b("+ 1 week", () => shift(7)), b("+ 3 hours", () => shift(0.125))),
           row(b("8 am", () => toHour(8)), b("1 pm", () => toHour(13)), b("8 pm", () => toHour(20)), b("11 pm", () => toHour(23)), b("Real time", realTime))),
         sec("Today", h("p.dev-now", null, today),
           row(b("Morning check-in", () => morningFor(k)), b("Draw card", () => drawFor(k)), b("Card done", () => cardDoneFor(k)), b("Evening check-in", () => eveningFor(k))),
           row(b("Full day", () => fullDay(k)), b("Rest day", () => restFor(k)), b("Full day, then next day", () => { fullDay(k); shift(1); }), b("Clear today", () => clearDay(k)))),
+        sec("Type of day", h("p.dev-now", null, "Today becomes:"),
+          row(...Object.entries(DAY_TYPES).map(([id, x]) => b(x.name, () => typedDay(k, id)))),
+          h("p.dev-now", null, "The last 7 days become:"),
+          row(...Object.entries(WEEKS).map(([id, x]) => b(x.name, () => typedWeek(k, id))))),
         sec("Cards on home", h("p.dev-now", null, (() => { const w = later.stack(k); return w.length ? `${w.length} of ${later.MAX_WAIT} waiting: ${w.map((x) => `${x.label} (${x.status})`).join(", ")}` : `None waiting (up to ${later.MAX_WAIT} behind today's card)`; })()),
           row(b("Date card today", () => addDateCard(k, 0)), b("Date in 3 days", () => addDateCard(k, 3)), b("Date not set yet", () => addDateCard(k, null)), b("Week card", () => addWeekCard(k))),
           row(b("Clear waiting cards", () => clearStack(k)))),
@@ -163,7 +248,9 @@ export function open(rerender) {
           h("label.dev-switch", null, h("input", { type: "checkbox", checked: strict(), onchange: (e) => { setStrict(e.target.checked); redo(); draw(); } }),
             h("span", null, h("b", null, "Real levels"), h("br"), "Off: everything open. On: each feature opens only at its level, like a new person.")),
           h("p.dev-now", null, levels.UNLOCKS.map((u) => `${u.name} (${u.level}) ${levels.isOpen(u.id) ? "open" : "locked"}`).join(" · ")),
-          row(b("Forget seen unlocks", resetTips))),
+          row(b("Forget seen unlocks", resetTips), b("Replay day-one lights", guide.begin))),   // js/guide.js
+        sec("Go through a flow", h("p.dev-now", null, "Opens the real screen, on today."),
+          row(chip("Morning check-in", () => morning(redo)), chip("Draw your card", () => { const d = store.day(k); if (d.card && d.card.id && !d.card.done) delete d.card; openDraw(redo); }), chip("Evening check-in", () => evening(redo)))),
         sec("Preview",
           row(...levels.UNLOCKS.map((u) => chip(`Level-up: ${u.name}`, () => levelup.show(u.level, u, { text: tips.tipText(u.id), onDone: redo }))),
             chip("Level-up: nothing new", () => levelup.show(7, null, { onDone: redo }))),

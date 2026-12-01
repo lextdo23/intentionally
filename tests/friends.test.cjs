@@ -134,6 +134,22 @@ const { checker, loadWorker, fakeSql } = require("./helpers.cjs");
   check((await newbie.post("/a/f/answer", { username: "mia.k", yes: true })).error === "adult", "saying yes still needs the 18+ tick");
   await newbie.post("/a/f/profile", { adult: true });
   check((await newbie.post("/a/f/answer", { username: "mia.k", yes: true })).state === "friends", "then they're friends");
+  // ---- Friend boxes (alex 2026-11-29) ----
+  check((await newbie.post("/a/f/friendboxes", {})).boxes.length === 0 && (await mia.post("/a/f/friendboxes", {})).boxes.length === 0, "no friend box before the first card");
+  check((await newbie.post("/a/f/started", {})).ok, "the new person's phone says they did their first card");
+  r = await newbie.post("/a/f/friendboxes", {});
+  check(r.boxes.length === 1 && /^Mia/.test(r.boxes[0].from) && r.boxes[0].who === "new", `they get a friend box from Mia (${r.boxes[0] && r.boxes[0].from})`);
+  r = await mia.post("/a/f/friendboxes", {});
+  check(r.boxes.length === 1 && r.boxes[0].from === "newbie" && r.boxes[0].who === "inviter", "and Mia gets one from them");
+  check((await newbie.post("/a/f/friendboxes", {})).boxes.length === 0 && (await mia.post("/a/f/friendboxes", {})).boxes.length === 0, "each box is handed over only once");
+  await newbie.post("/a/f/started", {});
+  check((await mia.post("/a/f/friendboxes", {})).boxes.length === 0, "saying it again brings no second box");
+  { const t0 = (await josh.post("/a/f/invite", {})).t; await newbie.post("/a/f/join", { t: t0 }); await newbie.post("/a/f/started", {});
+    check((await josh.post("/a/f/friendboxes", {})).boxes.length === 0, "only the first link someone opened counts"); }
+  { const old = await person("oldtimer");
+    made.Accountsbook.sql.exec("UPDATE users SET made = ? WHERE name = ?", Date.now() - 10 * 86400000, "oldtimer");
+    const t0 = (await josh.post("/a/f/invite", {})).t; await old.post("/a/f/join", { t: t0 }); await old.post("/a/f/started", {});
+    check((await josh.post("/a/f/friendboxes", {})).boxes.length === 0 && (await old.post("/a/f/friendboxes", {})).boxes.length === 0, "an account that isn't new brings no friend box"); }
   r = await mia.post("/a/f/invite", {});
   check((await stranger.post("/a/f/join", { t: t1 })).error === "old_invite", "making a new link retires the old one");
   check((await stranger.post("/a/f/join", { t: "made-up" })).error === "old_invite", "a made-up link does nothing");

@@ -11,6 +11,7 @@ Run one from the repo folder with Node and Playwright (already on Claude's machi
     node tests/tester-invite.test.cjs  (the one-time Help shape Daydeck invite, and Start again keeping someone testing)
     node tests/support.test.cjs
     node tests/csp.test.cjs
+    node tests/invite-home-screen.test.cjs  (a friend invite opened in iPhone Safari survives adding Daydeck to the Home Screen)
     node tests/workflow.test.cjs
     node tests/tester-cap.test.cjs
     node tests/photo-copy.test.cjs    (Save a copy carries the photos; Restore puts them back)

@@ -76,6 +76,7 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
 
   // ---- Dropping crumbs ----
   await load({ ...seed(), crumbs: { on: true }, notes: { sleepHint: 1, feelOwn: 1, crumbsOffer: 1 } });
+  check(!(await p.$("#home .crumb-n")), "with no crumbs today, the button shows no count");
   await p.click("#home .crumb-btn"); await p.waitForTimeout(500);
   const faces = await p.$$eval(".sheet-host .crumb-pick", (bs) => bs.map((x) => x.getAttribute("aria-label")));
   check(faces.join() === "Hard,Low,Okay,Good,Great", "the sheet has five faces, hard to great, like the slider");
@@ -85,8 +86,11 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   await p.fill(".sheet-host .crumb-note", "long meeting");
   await shot("4-sheet");
   await p.click(".sheet-host .btn-main"); await p.waitForTimeout(700);
+  check((await p.$eval("#home .crumb-btn .crumb-n", (x) => x.textContent).catch(() => "")) === "1 crumb", "after the first crumb, the button says \"1 crumb\"");
   await p.click("#home .crumb-btn"); await p.waitForTimeout(500);
   await p.click(".sheet-host .crumb-unsure"); await p.click(".sheet-host .btn-main"); await p.waitForTimeout(700);
+  check((await p.$eval("#home .crumb-btn .crumb-n", (x) => x.textContent).catch(() => "")) === "2 crumbs", "and \"2 crumbs\" after the second (today's count, Not sure included)");
+  await shot("4b-count");
   s = await data();
   const cr = s.days[day(0)].crumbs || [];
   check(cr.length === 2 && cr[0].f === 1 && cr[0].n === "long meeting" && cr[1].f === -1 && !("n" in cr[1]) && cr.every((c) => typeof c.t === "number"), "crumbs are kept on today: the face, the time, and the words only when typed");
@@ -110,6 +114,7 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   const cbtn = await p.$("#home .peek-row .crumb-btn");
   check(!!cbtn && (await cbtn.getAttribute("aria-disabled")) === "true" && (await cbtn.evaluate((x) => x.classList.contains("closed"))), "after ending the day, the button stays in its spot but is closed for tonight");
   check(!(await p.$("#home .crumb-btn.closed svg mask circle[cx='19']")), "and the closed face has no plus");
+  check((await p.$eval("#home .crumb-btn.closed .crumb-n", (x) => x.textContent).catch(() => "")) === "2 crumbs", "closed for tonight still says today's count");
   await cbtn.evaluate((x) => x.click()); await p.waitForTimeout(400);   // aria-disabled: Playwright won't tap it, a phone will
   check(!(await p.$(".sheet-host")), "tapping it doesn't open the crumb sheet");
   const nyb = await p.$(".ny-box");
@@ -134,8 +139,10 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   const stats = await p.evaluate(async () => { const st = await import("./js/stats.js"); return JSON.stringify(st.moodSeries(JSON.parse(localStorage.getItem("daydeck")).days, "week")); });
   check(!stats.includes("long meeting"), "the mood charts don't read crumbs");
 
-  // ---- A day not yet ended: open as usual ----
-  await load({ ...seed(), crumbs: { on: true }, notes: { sleepHint: 1, feelOwn: 1, crumbsOffer: 1 } });
+  // ---- A day not yet ended: open as usual, and yesterday's crumbs don't count today ----
+  const st = seed(); st.days[day(1)].crumbs = [{ t: Date.now() - 864e5, f: 3 }, { t: Date.now() - 864e5 + 1, f: 2 }];
+  await load({ ...st, crumbs: { on: true }, notes: { sleepHint: 1, feelOwn: 1, crumbsOffer: 1 } });
+  check(!(await p.$("#home .crumb-n")), "the count is today's only: yesterday's crumbs start again at none");
   check(!(await p.$("#home .crumb-btn.closed")) && !!(await p.$("#home .crumb-btn")), "on a day not yet ended, the button is open as usual");
 
   check(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));

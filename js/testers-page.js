@@ -2,7 +2,7 @@
 import { MOODS, MOOD_COL } from "./util.js";
 import { SLEEP_TAGS, SLEEP_MORE, FEELINGS } from "./words.js";
 import { BANK } from "./cards-data.js";
-import { usageHtml } from "./testers-usage.js";
+import { usageHtml, wireGrid } from "./testers-usage.js";
 const HOW = ["Didn't get to it", "Drained", "Okay", "Good", "Loved it"];
 // Same order as FELT in js/deck.js: testers send positions in this list, never words.
 const FELT = ["Enjoyed it", "Proud of myself", "Glad it's done", "Calmer", "Closer to someone", "More energy", "Felt like me", "Hard", "Drained me", "Not for me"];
@@ -48,7 +48,7 @@ const GROUP = { "Do people choose when?": "cards", "Which cards are \"Not for me
   "How did testers feel?": "checkins", "Do nudges bring people in?": "checkins", "Which morning lines get tapped?": "checkins", "Who has notifications on?": "checkins", "Which words do people use, and which never?": "checkins", "Dragging the sun and moon": "checkins", "Going to sleep": "checkins", "Do the patterns feel true?": "checkins", "Is the sleep chart read?": "checkins", "Do people share with their doctor?": "checkins", "Do people use Crumbs?": "checkins", "Do people read how activities felt?": "cards",
   "How does setup go?": "setup", "How does signing up go?": "setup", "How do people get around?": "setup", "Do people add friends?": "setup", "Do people share moments?": "setup", "Do people comment?": "setup", "Do friend notifications help?": "setup", "Which pillars and mindsets do people choose?": "setup", "How fast do people level up?": "setup", "Do people open their boxes?": "setup", "Which looks do people collect?": "setup", "Do people open their weekly wrapped?": "checkins", "Do weekly recap reminders help?": "checkins", "Do people take photos?": "cards", "Cards waiting for you": "library", "Reports waiting for you": "reports", "How the card library is used": "library" };
 // The Usage tab (alex 2026-11-26, js/testers-usage.js): its sections all sit on that tab.
-["How long has each tester been on Daydeck?", "Do people come back after day one?", "How often do people open it?", "How long do people stay?", "What do people do each visit?", "When do people do their card?", "Recent visits", "Does it run smoothly?"].forEach((t) => (GROUP[t] = "usage"));
+["Every tester's days", "How long has each tester been on Daydeck?", "What does each tester do each day?", "Do people come back after day one?", "How often do people open it?", "How long do people stay?", "What do people do each visit?", "When do people do their card?", "Recent visits", "Does it run smoothly?"].forEach((t) => (GROUP[t] = "usage"));
 const TABS = [["overview", "Overview"], ["usage", "Usage"], ["reports", "Reports"], ["cards", "Cards"], ["library", "Library"], ["checkins", "Check-ins"], ["setup", "Setup"], ["testers", "Testers"]];
 const sec = (title, ask, body, means, later) => `<section data-g="${GROUP[title] || "overview"}" class="${later ? "later" : ""}"><h2>${title}</h2><p class="ask">${ask}</p>${body}${means ? `<p class="means"><b>What this means:</b> ${means}</p>` : ""}</section>`;
 const item = (q, meta, chip, look) => `<div class="item"><span>${esc(q)}</span><span class="meta">${esc(meta)}</span>${chip ? `<span class="chip ${look ? "look" : "ok"}">${esc(chip)}</span>` : ""}</div>`;
@@ -75,17 +75,21 @@ const SHAPE = {
   pymk_seen: (v) => isObj(v) && ["add", "tab"].includes(v.w) && isInt(v.n, 1, 50) && isInt(v.m, 0, 1),
   // Card with a friend (alex 2026-11-28): which card number and spot, never who. pal_line: how many friends on the line.
   pal_offer: (v) => isObj(v) && isNum(v.id) && isInt(v.at, 0, 2), pal_keep: isNum, pal_done: isNum, pal_line: (v) => isInt(v, 1, 150),
+  fbox_got: (v) => v == null, fbox_seen: (v) => v === 1, fbox_open: (v) => isObj(v) && isArr(v.s) && v.s.length <= 3 && v.s.every((x) => /^[a-z]{1,20}$/.test(x)),
   pal_sheet: (v) => ["seen", "invite", "username", "later"].includes(v), pal_row: (v) => ["seen", "tap", "away"].includes(v),
+  // "Send the invite" under a card that says invite (alex 2026-11-29): which card, and whether the share sheet was sent (1) or closed (0), or Invite friends on Daydeck was opened (2). Never the words.
+  invite_card: (v) => isObj(v) && isNum(v.id) && isInt(v.s, 0, 2),
   pymk_add: (v) => isObj(v) && isInt(v.m, 0, 1) && isInt(v.n, 0, 150), pymk_hide: (v) => isObj(v) && isInt(v.m, 0, 1) && isInt(v.n, 0, 150),
   share: (v) => isObj(v) && ["photo", "card", "own", "rest", "week"].includes(v.kind) && isInt(v.ago, 0, 4) && isInt(v.mood, 0, 1) && isInt(v.cap, 0, 1) && isInt(v.again, 0, 1) && ["pill", "home", "recap"].includes(v.from) && (v.card === undefined || isInt(v.card, 0, 1)) && (v.pos === undefined || ["t", "b", "o"].includes(v.pos)) && (v.crop === undefined || isInt(v.crop, 0, 1)) && (v.look === undefined || ["daydeck", "cherry", "mono", "matcha", "mushroom", "pals", "chrome"].includes(v.look)),
-  report: (v) => isObj(v) && ["moment", "comment", "person"].includes(v.kind) && isInt(v.why, 0, 4), report_open: (v) => ["moment", "comment", "person"].includes(v),
+  report: (v) => isObj(v) && ["moment", "comment", "person", "invite"].includes(v.kind) && isInt(v.why, 0, 4), report_open: (v) => ["moment", "comment", "person", "invite"].includes(v),
   comment: (v) => isObj(v) && isInt(v.own, 0, 1) && ["feed", "button", "bell"].includes(v.from) && (v.reply == null || isInt(v.reply, 0, 1)), csee: (v) => v === 0 || v === 1, comment_open: (v) => ["feed", "button", "bell"].includes(v), uncomment: (v) => v === "own" || v === "theirs",
-  share_open: (v) => ["pill", "home"].includes(v), see: (v) => v === 0 || v === 1, seen_by: (v) => v === "own" || v === "theirs", unshare: (v) => v === 1, hide: (v) => v === 1, unhide: (v) => v === 1, grid_open: (v) => v === 1, photo_backed: (v) => v === 1, photo_backup: (v) => v === "on" || v === "off", photo_backup_note: (v) => v === 1, photo_backup_wait: (v) => ["daily_limit", "photos_full", "photos_off"].includes(v), friends_list: (v) => v === 1, photo_card: (v) => v === 1, photo_zoom: (v) => v === 1,
+  feed_seen: (v) => isObj(v) && ["tab", "bell", "grid"].includes(v.w) && isInt(v.n, 0, 500) && isInt(v.end, 0, 1),   // friends' moments read in a visit (alex 2026-11-29)
+  share_open: (v) => ["pill", "home"].includes(v), see: (v) => v === 0 || v === 1, seen_by: (v) => v === "own" || v === "theirs", unshare: (v) => v === 1, hide: (v) => v === 1, unhide: (v) => v === 1, grid_open: (v) => v === 1, photo_backed: (v) => v === 1, photo_backup: (v) => v === "on" || v === "off", photo_backup_note: (v) => v === 1, photo_backup_wait: (v) => ["daily_limit", "photos_full", "photos_off"].includes(v), friends_list: (v) => v === 1, photo_card: (v) => v === 1, photo_zoom: (v) => v === 1, see_double: (v) => v === 1,
   edit_open: (v) => ["photo", "card", "own", "rest"].includes(v), photo_adjust_open: (v) => v === "share" || v === "edit", photo_adjust: (v) => v === 1, photo_replace: (v) => v === "cam" || v === "lib",
   moment_edit: (v) => isObj(v) && ["photo", "card", "own", "rest"].includes(v.kind) && isInt(v.cap, 0, 1) && isInt(v.rep, 0, 1) && (v.crop === undefined || isInt(v.crop, 0, 1)) && (v.pos === undefined || ["t", "b", "o"].includes(v.pos)),
   friend_pings: (v) => ["on_bell", "on_settings", "off", "later", "on_setup", "off_setup", "on_card"].includes(v), notif_card: (v) => ["ask", "denied", "rest"].includes(v), notif_card_on: (v) => typeof v === "string" && /^(allowed|not|later|okay|none|(am|pm|card|fr)(,(am|pm|card|fr))*)$/.test(v),
   setup: (v) => isObj(v) && isInt(v.hs, 0, 1) && ["new", "returning"].includes(v.path) && ["new", "back_in", "without", "none"].includes(v.acct) && isInt(v.secs, 0, 86400) && (v.n == null || (isObj(v.n) && ["a", "p", "c", "s", "y"].every((k) => isInt(v.n[k], -1, 1)))),
-  setup_done: (v) => v === "deck" || v === "back", signup_shown_name: (v) => v === 0 || v === 1, nudge_allow: (v) => ["yes", "no", "blocked"].includes(v), badge: (v) => isInt(v, 1, 10), friend_ping_open: (v) => v == null,
+  setup_done: (v) => v === "deck" || v === "back", deck_skip: (v) => v == null, pick_remove: (v) => typeof v === "string" && v.length < 30, signup_shown_name: (v) => v === 0 || v === 1, nudge_allow: (v) => ["yes", "no", "blocked"].includes(v), badge: (v) => isInt(v, 1, 10), friend_ping_open: (v) => v == null,
   friend_set: (v) => isObj(v) && Object.keys(v).every((k) => ["requests", "count", "mood"].includes(k)) && Object.values(v).every((x) => x === 0 || x === 1),
   profile: (v) => isObj(v) && isInt(v.name, 0, 1) && isInt(v.season, 0, 1),
   card_draw: arrOrNone, card_redraw: arrOrNone, helps_seen: arrOrNone, pick_pillars: arrOrNone,
@@ -93,8 +97,8 @@ const SHAPE = {
   // Cards that happen later (alex 2026-11-27, js/later.js): days ahead only, never the date.
   plan_date: (v) => isObj(v) && isNum(v.id) && isInt(v.d, -1, 60), week_tick: (v) => isObj(v) && isNum(v.id) && isInt(v.t, 1, 7) && isInt(v.n, 1, 7) && isInt(v.day, 0, 6),
   week_untick: isNum, stack_front: (v) => ["today", "date", "week"].includes(v), plan_photo: (v) => v === "date" || v === "week",
-  plan_invite: (v) => isObj(v) && isNum(v.id) && isInt(v.n, 0, 5) && isInt(v.f, 0, 1), plan_join: (v) => isObj(v) && isInt(v.y, 0, 1) && isInt(v.f, 0, 1),
-  plan_invite_open: (v) => v === 0 || v === 1, plan_leave: (v) => v == null || v === true || v === 1, plan_off: (v) => v == null || v === true || v === 1,
+  plan_invite: (v) => isObj(v) && isNum(v.id) && isInt(v.n, 0, 5) && isInt(v.f, 0, 1) && (v.t === undefined || isInt(v.t, 0, 1)), plan_join: (v) => isObj(v) && isInt(v.y, 0, 1) && isInt(v.f, 0, 1),
+  plan_invite_open: (v) => v === 0 || v === 1 || v === 2, plan_leave: (v) => v == null || v === true || v === 1, plan_off: (v) => v == null || v === true || v === 1,
   card_how: (v) => isObj(v) && isNum(v.id) && isInt(v.how, 0, 4),
   card_felt: (v) => isObj(v) && isNum(v.id) && isArr(v.f) && v.f.every((i) => isInt(i, 0, 9)),
   card_thumb: (v) => isObj(v) && isNum(v.id) && isNum(v.v) && arrOrNone(v.m),
@@ -250,7 +254,7 @@ function drawAll(D) {
   const [wa, aa] = within("am"), [wp, ap] = within("pm");
   // One row per tester (alex 2026-11-26): every notification on or off, and whether the phone lets them arrive.
   // Older phones that haven't sent the new switches yet show a dash.
-  { const val = (v, y = "On") => v == null || v === "" ? `<td class="n">–</td>` : v === "off" ? `<td class="n">Off</td>` : v === "-" ? `<td class="n">Friends not open</td>` : `<td>${esc(v === "on" ? y : /^\d/.test(v) ? hm(v) : v)}</td>`;
+  { const val = (v, y = "On") => v == null || v === "" ? `<td class="n">–</td>` : v === "off" ? `<td class="n">Off</td>` : v === "-" ? `<td class="n">Old app</td>` : `<td>${esc(v === "on" ? y : /^\d/.test(v) ? hm(v) : v)}</td>`;
     const ago = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "Today" : d === 1 ? "Yesterday" : `${d} days ago`; };
     const rows = testers.map((t, i) => [t, nud[i]]).sort((a, b) => b[0].seen - a[0].seen);
     const allow = (n) => n.allow === "yes", anyNudge = (n) => [n.am, n.pm].some((x) => x && x !== "off"), off = (n) => !anyNudge(n) && n.fr !== "on";
@@ -259,6 +263,7 @@ function drawAll(D) {
       (known.length ? bars([["Phone allows notifications", known.filter(([, n]) => allow(n)).length], ["Has a morning or evening nudge on", known.filter(([, n]) => anyNudge(n)).length], ["Has Friends notifications on", known.filter(([, n]) => n.fr === "on").length], ["Has everything off", known.filter(([, n]) => off(n)).length]], known.length) : "") +
       (rows.length ? `<div class="tbl"><table><thead><tr><th>Tester</th><th>Phone allows</th><th>Start your day</th><th>End your day</th><th>Card reminders</th><th>Friends</th><th>Last open</th></tr></thead><tbody>${rows.map(([t, n]) =>
         `<tr${n.allow === "no" ? ' style="opacity:.5"' : ""}><td>${esc(t.code)}</td>${n.allow ? `<td>${n.allow === "yes" ? "Yes" : "No"}</td>` : `<td class="n">–</td>`}${val(n.am)}${val(n.pm)}${val(n.card)}${val(n.fr)}<td>${ago(t.seen)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">No testers yet.</p>`) +
+      (rows.some(([, n]) => n.fr === "-") ? `<p class="note">"Old app" under Friends: that phone last reported from a version before Friends opened for everyone (28 Nov). It shows the real switch once the tester opens the new version.</p>` : "") +
       `<p class="note">The weekly recap reminder has no switch: it reaches everyone whose phone allows notifications.</p>` +
       (by("notif_card").length ? `<p class="note">The one-time "Turn on notifications?" card</p>` + bars([["Saw it", new Set(by("notif_card").map((e) => e.code)).size],
         ["Allowed notifications from it", new Set(by("notif_card_on").filter((e) => e.val === "allowed").map((e) => e.code)).size],
@@ -437,7 +442,7 @@ function drawAll(D) {
     const inv = by("plan_invite"), ans = by("plan_join"), yes = ans.filter((e) => e.val.y === 1);
     html += sec("Do people share dates with friends?", "A set-a-date card can be shared with up to 5 friends from \"When is it?\". It lands on their home as \"From Mia\" with \"I'm in\" or \"Not this time\". Only how many were invited, never who.",
       inv.length || ans.length ? bars([["Dates shared", inv.filter((e) => e.val.f === 0).length], ["More friends added later", inv.filter((e) => e.val.f === 1).length], ["Said I'm in", yes.length], ["Said Not this time", ans.length - yes.length],
-        ["Answered from the bell page", ans.filter((e) => e.val.f === 1).length], ["Opened Invite friends after setting the date", by("plan_invite_open").length], ["Couldn't make it after all", by("plan_leave").length], ["Called off", by("plan_off").length]]) +
+        ["Answered from the bell page", ans.filter((e) => e.val.f === 1).length], ["Opened Invite friends after setting the date", by("plan_invite_open").length], ["…of those, from the Invited line under the card", by("plan_invite_open").filter((e) => e.val === 2).length], ["Couldn't make it after all", by("plan_leave").length], ["Called off", by("plan_off").length]]) +
         (inv.length ? `<p class="note">Friends invited each time: ${(inv.reduce((a, e) => a + e.val.n, 0) / inv.length).toFixed(1)} on average</p>` : "")
       : `<p class="sub">Nobody has shared a date yet.</p>`,
       "lots of \"Not this time\" means invites feel like pressure; lots shared but few answered means the invite gets lost behind today's card.");
@@ -501,7 +506,7 @@ function drawAll(D) {
   const pStart = by("pick_start").filter((e) => e.val === "setup"), pDone = by("pick_done").filter((e) => e.val && e.val.first);
   const pQuit = {}; by("pick_quit").forEach((e) => { const k = String(e.val).startsWith("mindset_") ? "On a pillar's question" : "Choosing pillars"; pQuit[k] = (pQuit[k] || 0) + 1; });
   const pSecs = median(pDone.map((e) => e.val.secs).filter(Number.isFinite));
-  html += sec("How does setup go?", "Getting started: choosing 3 to 5 pillars, then one short question for each. How many finish, where people stop, and how long it takes.",
+  html += sec("How does setup go?", "Getting started: choosing 3 to 5 pillars, and where they are with each on a card (one screen since 29 Nov 2026). How many finish, where people stop, and how long it takes.",
     pStart.length ? bars([["Started", 100], ["Chose their pillars", pct(new Set(by("pick_pillars").map((e) => e.code)).size, new Set(pStart.map((e) => e.code)).size)], ["Finished", pct(new Set(pDone.map((e) => e.code)).size, new Set(pStart.map((e) => e.code)).size)]], 100, "%") +
       `<p class="note">A usual setup took ${pSecs == null ? "–" : pSecs + " seconds"}. Stopped part way: ${Object.entries(pQuit).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "nobody"}. Changed pillars later in Settings: ${by("pick_done").filter((e) => e.val && !e.val.first).length} times.</p>`
     : `<p class="sub">Nobody has started yet.</p>`,
@@ -516,9 +521,18 @@ function drawAll(D) {
         (nn.length ? `<p class="note">Notifications screen:</p>` + bars([["Pressed Turn on", nn.filter((v) => v.n.y >= 0).length], ["The phone allowed them", nn.filter((v) => v.n.y === 1).length], ["Kept Start your day on", nn.filter((v) => v.n.a === 1).length], ["Kept End your day on", nn.filter((v) => v.n.p === 1).length], ["Kept Today's card on", nn.filter((v) => v.n.c === 1).length], ["Kept Social on (with an account)", nn.filter((v) => v.n.s === 1).length]], nn.length) : "") +
         // Day one by the time setup finished (js/firstday.js, alex 2026-11-28): sleep check-in only before 10am, no card after 8pm.
         (by("first_window").length ? `<p class="note">When their first day began:</p>` + bars([["Before 10am (the full morning)", by("first_window").filter((e) => e.val === "am").length], ["10am to 8pm (straight to the card)", by("first_window").filter((e) => e.val === "day").length], ["After 8pm (first card the next morning)", by("first_window").filter((e) => e.val === "late").length]], by("first_window").length) : "") +
-        `<p class="note">A usual setup took ${secs == null ? "–" : secs + " seconds"}. Added a name friends see: ${by("signup_shown_name").filter((e) => e.val === 1).length} of ${by("signup_shown_name").length}.</p>`
+        `<p class="note">A usual setup took ${secs == null ? "–" : secs + " seconds"}. Added a name friends see: ${by("signup_shown_name").filter((e) => e.val === 1).length} of ${by("signup_shown_name").length}. Tapped to skip the deck dealing: ${by("deck_skip").length} of ${by("setup_done").filter((e) => e.val === "deck").length}.</p>`
       : `<p class="sub">Nobody has been through the new setup yet.</p>`,
       "lots pressing Not now on notifications means the screen doesn't show why they help; over three minutes means setup feels long."); }
+
+  // Day one, shown by doing (js/guide.js, alex 2026-11-29): when someone pauses at a step, the next thing to tap breathes.
+  // One record each time a light ends: tapped the lit thing, tapped somewhere else, or (Add a photo) it stopped by itself.
+  { const ev = by("guide").map((e) => e.val || {}), names = [["start", "Start your day / Draw your card"], ["flip", "Turn a card over"], ["keep", "Keep this one"], ["kept", "Done on the kept card"], ["did", "I did it"], ["felt", "Done after how it felt"], ["photo", "Add a photo"], ["end", "End your day"]];
+    const rows = names.map(([id, label]) => { const x = ev.filter((v) => v.s === id); return [label, x.length, x.filter((v) => v.a === "tap").length]; });
+    html += sec("Do the day-one lights help?", "New people only, in their first week. A light shows only when someone stops at a step for a moment. Shown, then how many tapped the lit thing (the rest tapped elsewhere or let it stop).",
+      ev.length ? bars(rows.filter((r) => r[1]).map(([l, n, t]) => [`${l}: ${t} of ${n} tapped it`, n]), Math.max(...rows.map((r) => r[1])))
+      : `<p class="sub">No lights shown yet.</p>`,
+      "a step that lights for most people is a step that isn't clear on its own; lights tapped elsewhere mean the light pointed at the wrong thing."); }
 
   // Accounts (alex 2026-11-20): the sign-up screens. Only steps and choices; never an email, username or code.
   { const people = (n, f = () => true) => new Set(by(n).filter(f).map((e) => e.code)).size;
@@ -560,7 +574,8 @@ function drawAll(D) {
         + (() => { const seen = who("pymk_seen"), adds = by("pymk_add"), hides = by("pymk_hide"), mk = (l) => l.filter((e) => e.val.m).length;
           return `<p class="note">People you may know: seen by ${seen} (${by("pymk_seen").filter((e) => e.val.m).length} times as just alex). Added from it: ${adds.length} (${mk(adds)} of them alex). Hidden with ×: ${hides.length} (${mk(hides)} of them alex).</p>`; })()
         + (() => { const n = (name, v) => by(name).filter((e) => v == null || e.val === v).length;
-          return `<p class="note">Day 2's "Add a friend" sheet: seen ${n("pal_sheet", "seen")}, Invite a friend ${n("pal_sheet", "invite")}, Add by username ${n("pal_sheet", "username")}, Not now ${n("pal_sheet", "later")}. The quiet row under the card: seen ${n("pal_row", "seen")} times, tapped ${n("pal_row", "tap")}, swiped away ${n("pal_row", "away")}.</p>`; })()
+          return `<p class="note">Day 2's "Add a friend" sheet: seen ${n("pal_sheet", "seen")}, Invite a friend ${n("pal_sheet", "invite")}, Add by username ${n("pal_sheet", "username")}, Not now ${n("pal_sheet", "later")}. The quiet row under the card: seen ${n("pal_row", "seen")} times, tapped ${n("pal_row", "tap")}, swiped away ${n("pal_row", "away")}. "Send the invite" under an invite card: message sent ${by("invite_card").filter((e) => e.val.s === 1).length}, closed ${by("invite_card").filter((e) => e.val.s === 0).length}, opened "Invite friends on Daydeck" ${by("invite_card").filter((e) => e.val.s === 2).length}.</p>`; })()
+        + `<p class="note">Friend boxes (someone new came through a link and did their first card): arrived ${by("fbox_got").length}, opened ${by("fbox_open").length}, by ${who("fbox_open")} testers.</p>`
         : `<p class="sub">Nobody has opened Friends yet.</p>`,
       "lots of ticks but few requests means adding friends is too hard, or people aren't sure who to add. Blocks are worth a look if they climb."); }
   // Moments (social step 3): what kind of thing, and whether words or a mood came with it. Never the words.
@@ -570,7 +585,7 @@ function drawAll(D) {
     const sees = by("see").filter((e) => e.val === 1).length, from = (w) => opens.filter((e) => e.val === w).length;
     html += sec("Do people share moments?", "Shares from Share a moment (in the pill), Share with friends (under a done card) and Share to profile (at the end of the weekly recap). Only what kind of thing was shared, never the words.",
       opens.length ? bars([["Their photo", k.photo || 0], ["Their card", k.card || 0], ["A card they made", k.own || 0], ["A rest day", k.rest || 0], ["Their week's card (from the recap)", k.week || 0]], n || 1) +
-        `<p class="note">Opened ${opens.length} times (${from("pill")} from the pill, ${from("home")} from under the card); shared ${n} (${opens.length ? Math.round(100 * n / opens.length) : 0}% of opens). With a caption: ${pct((e) => e.val.cap)}. With how the day felt: ${pct((e) => e.val.mood)}. From an earlier day: ${pct((e) => e.val.ago > 0)}. "I see you" said ${sees} times (taken back ${by("see").filter((e) => e.val === 0).length}). Who said it opened: ${by("seen_by").filter((e) => e.val === "own").length} on their own moments, ${by("seen_by").filter((e) => e.val === "theirs").length} on friends'. Moments removed: ${by("unshare").length}. Friends' moments hidden: ${by("hide").length}. Grids opened: ${by("grid_open").length}. Friends list opened: ${by("friends_list").length}. Photos shared with their card on them: ${sh.filter((e) => e.val.card === 1).length} (left off: ${sh.filter((e) => e.val.card === 0).length}). Tapped to read a whole card on a photo: ${by("photo_card").length}. Photos pinched to zoom: ${by("photo_zoom").length}. Card on a shared photo: top ${sh.filter((e) => e.val.pos === "t").length}, bottom ${sh.filter((e) => e.val.pos === "b").length}, off ${sh.filter((e) => e.val.pos === "o").length}. Photos moved or zoomed before sharing: ${sh.filter((e) => e.val.crop === 1).length} (Adjust opened ${by("photo_adjust_open").length} times). Photos replaced: ${by("photo_replace").length}. Moments edited: ${by("moment_edit").length} (Edit opened ${by("edit_open").length} times; caption changed ${by("moment_edit").filter((e) => e.val.cap === 1).length}, photo replaced ${by("moment_edit").filter((e) => e.val.rep === 1).length}). Cards shared, by look: ${Object.entries(sh.filter((e) => e.val.look).reduce((o, e) => ((o[e.val.look] = (o[e.val.look] || 0) + 1), o), {})).map(([k, n]) => `${k} ${n}`).join(", ") || "none yet"}.</p>`
+        `<p class="note">Opened ${opens.length} times (${from("pill")} from the pill, ${from("home")} from under the card); shared ${n} (${opens.length ? Math.round(100 * n / opens.length) : 0}% of opens). With a caption: ${pct((e) => e.val.cap)}. With how the day felt: ${pct((e) => e.val.mood)}. From an earlier day: ${pct((e) => e.val.ago > 0)}. "I see you" said ${sees} times (${by("see_double").length} by double-tapping a photo; taken back ${by("see").filter((e) => e.val === 0).length}). Who said it opened: ${by("seen_by").filter((e) => e.val === "own").length} on their own moments, ${by("seen_by").filter((e) => e.val === "theirs").length} on friends'. Moments removed: ${by("unshare").length}. Friends' moments hidden: ${by("hide").length}. Grids opened: ${by("grid_open").length}. Friends list opened: ${by("friends_list").length}. Photos shared with their card on them: ${sh.filter((e) => e.val.card === 1).length} (left off: ${sh.filter((e) => e.val.card === 0).length}). Tapped to read a whole card on a photo: ${by("photo_card").length}. Photos pinched to zoom: ${by("photo_zoom").length}. Card on a shared photo: top ${sh.filter((e) => e.val.pos === "t").length}, bottom ${sh.filter((e) => e.val.pos === "b").length}, off ${sh.filter((e) => e.val.pos === "o").length}. Photos moved or zoomed before sharing: ${sh.filter((e) => e.val.crop === 1).length} (Adjust opened ${by("photo_adjust_open").length} times). Photos replaced: ${by("photo_replace").length}. Moments edited: ${by("moment_edit").length} (Edit opened ${by("edit_open").length} times; caption changed ${by("moment_edit").filter((e) => e.val.cap === 1).length}, photo replaced ${by("moment_edit").filter((e) => e.val.rep === 1).length}). Cards shared, by look: ${Object.entries(sh.filter((e) => e.val.look).reduce((o, e) => ((o[e.val.look] = (o[e.val.look] || 0) + 1), o), {})).map(([k, n]) => `${k} ${n}`).join(", ") || "none yet"}.</p>`
         : `<p class="sub">Nobody has shared a moment yet.</p>`,
       "many opens but few shares means the share screen asks too much; lots of hides means feeds feel noisy."); }
   // Comments (alex 2026-11-26): only that comments were opened, written, deleted or reported, never the words.
@@ -680,7 +695,8 @@ function drawAll(D) {
         `<p class="note">Closed early on: ${Object.entries(quits).map(([k, n]) => `${esc(SCR[k] || k)} ${n}`).join(", ") || "never"}.</p>` +
         `<p class="note">Best-day guess: right ${g.right || 0}, close ${g.close || 0}, off ${g.off || 0}, no guess ${g.none || 0}.</p>` +
         bars(Object.entries(KEEP).map(([k, l]) => [l, keep[k] || 0]).sort((a, b) => b[1] - a[1])) +
-        `<p class="note">"Not now" ${by("wrap_notnow").length}. Stopped early from home or Settings: ${Object.entries(stops).map(([k, n]) => `${esc(KEEP[k] || k)} ${n}`).join(", ") || "never"}. Shared ${by("wrap_share").length} (without moods ${by("wrap_share").filter((e) => e.val === "no_moods").length}). Week names given: ${Object.entries(names).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "none yet"}.</p>`
+        `<p class="note">"Not now" ${by("wrap_notnow").length}. Stopped early from home or Settings: ${Object.entries(stops).map(([k, n]) => `${esc(KEEP[k] || k)} ${n}`).join(", ") || "never"}. Shared ${by("wrap_share").length} (without moods ${by("wrap_share").filter((e) => e.val === "no_moods").length}). Week names given: ${Object.entries(names).map(([k, n]) => `${esc(k)} ${n}`).join(", ") || "none yet"}.</p>` +
+        `<p class="note">Opened a past week again from Your weeks: ${by("wrap_replay").length} times by ${who("wrap_replay")} testers, ${by("wrap_replay_end").filter((e) => e.val === "share").length} to the end.</p>`
       : `<p class="sub">No wrapped yet. The first one is ready on a tester's day 7.</p>`,
       "lots of closing on one screen means that screen is slow or unclear; ideas nobody keeps, or keep then stop, can be cut."); }
 
@@ -726,6 +742,7 @@ function drawAll(D) {
   html = html.replace('<div class="tiles" data-g="overview">', needsBox + '<div class="tiles" data-g="overview">');
   $("out").innerHTML = `<nav class="ttabs" role="tablist" aria-label="Sections">${TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}</button>`).join("")}</nav>` + html;
   thumbsView(by("card_thumb"));
+  wireGrid($("out"));
   libraryView();
   reportsView();
   let tab = "overview"; try { tab = localStorage.getItem("daydeck-tester-tab") || tab; } catch {}
@@ -908,6 +925,7 @@ async function reportsView() {
       if (s.cap) { const p = document.createElement("p"); p.textContent = `Caption: "${s.cap}"`; wrap.append(p); }
       if (s.mood) { const p = document.createElement("p"); p.className = "note"; p.textContent = `Felt ${s.mood}${s.feel && s.feel.length ? " · " + s.feel.join(", ") : ""}`; wrap.append(p); }
     } else {
+      if (s.invite) { const p = document.createElement("p"); p.textContent = `Their invite to ${s.invite.what || "a plan"} on ${s.invite.day}: "${s.invite.note || "(no note)"}"`; wrap.append(p); }
       const p = document.createElement("p"); p.textContent = `Their profile: name "${(s.profile || {}).name || "(none)"}", This season "${(s.profile || {}).season || "(none)"}".`; wrap.append(p);
       if (r.photo) { const im = document.createElement("img"); im.alt = "Their profile photo"; im.src = r.photo; wrap.append(im); const n = document.createElement("p"); n.className = "note"; n.textContent = "Their profile photo. Pausing their sharing also hides it from friends (they see the smile)."; wrap.append(n); }
     }
@@ -923,7 +941,7 @@ async function reportsView() {
         <div class="row two"><button class="keep">Keep it</button>${(r.moment || r.comment) && r.still ? `<button class="main remove">${r.comment ? "Remove the comment" : "Remove the moment"}</button>` : ""}</div>
         <button class="pause"></button><p class="note msg" aria-live="polite"></p>`;
       el.querySelector(".m").textContent = `${WHY[r.why] || r.why} · ${ago(r.at)} · reported by @${r.by}${r.held ? " · held back from feeds" : ""}`;
-      el.querySelector(".who").textContent = `${r.comment ? "A comment by" : r.moment ? "A moment by" : "The account"} @${r.who}${r.about > 1 ? ` · ${r.about} reports about them so far` : ""}${r.moment && !r.still ? " · they've since removed it" : r.comment && !r.still ? " · it's since been removed" : ""}`;
+      el.querySelector(".who").textContent = `${r.comment ? "A comment by" : r.moment ? "A moment by" : r.snap && r.snap.invite ? "An invite note by" : "The account"} @${r.who}${r.about > 1 ? ` · ${r.about} reports about them so far` : ""}${r.moment && !r.still ? " · they've since removed it" : r.comment && !r.still ? " · it's since been removed" : ""}`;
       el.querySelector(".w").append(what(r));
       const n = el.querySelector(".rnote"); if (r.note) n.textContent = `Their words: "${r.note}"`; else n.remove();
       el.querySelector(".pause").textContent = r.paused ? "Let them share again" : "Pause their sharing";
@@ -942,7 +960,7 @@ async function reportsView() {
     if (dl) q.done.forEach((r) => {
       const el = document.createElement("div"); el.className = "item";
       el.innerHTML = `<span class="t"></span><span class="meta"></span><span class="chip"></span>`;
-      el.querySelector(".t").textContent = `@${r.who}: ${(r.snap && (r.snap.comment || r.snap.cap || r.snap.text)) || (r.moment ? "a moment" : "their account")}`;
+      el.querySelector(".t").textContent = `@${r.who}: ${(r.snap && (r.snap.comment || r.snap.cap || r.snap.text || (r.snap.invite && r.snap.invite.note))) || (r.moment ? "a moment" : "their account")}`;
       el.querySelector(".meta").textContent = `${WHY[r.why] || r.why} · reported by @${r.by} · answered ${ago(r.done || r.at)}${r.paused ? " · still paused" : ""}`;
       const [label, look] = STATE[r.state] || [r.state, "ok"], chip = el.querySelector(".chip"); chip.textContent = label; chip.classList.add(look);
       dl.append(el);

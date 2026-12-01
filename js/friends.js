@@ -18,6 +18,8 @@ import * as moments from "./moments.js";
 import * as notify from "./notify.js";
 import * as comments from "./comments.js";
 import * as plans from "./plans.js";
+import * as store from "./store.js";
+import * as boxes from "./boxes.js";
 
 const KEY = "daydeck-friends";
 let local = read();
@@ -87,7 +89,7 @@ export function openNotes() {
     if (dates.length) parts.push(h("section.fr-sec", null, h("h2.fr-sec-head", null, "Invites"), dates.map((x) => planRow(x, redraw))));
     if (talk.length) parts.push(h("section.fr-sec", null, h("h2.fr-sec-head", null, "New comments"), talk.map(commentNote)));
     if (list.length) parts.push(h("section.fr-sec", null, h("h2.fr-sec-head", null, "New moments"),
-      moments.feedList(list, { onPerson: openPerson, onChange: (m, gone) => { if (gone) { list = list.filter((x) => x.id !== gone.id); again(); } } })));
+      moments.feedList(list, { where: "bell", onPerson: openPerson, onChange: (m, gone) => { if (gone) { list = list.filter((x) => x.id !== gone.id); again(); } } })));
     if (!list.length && !talk.length && !(data && data.asksYou.length) && !(data && data.me.adult && plans.waiting().length)) parts.push(h("div.tab-empty.small", null, h("h2", null, "Nothing new"), h("p", null, "You're all caught up.")));
     return h("div.fr-body", null, parts);
   });
@@ -223,13 +225,35 @@ function sendPic() {
 const again = async () => { await load(); if (data && data.me.adult) { if (!moments.cachedFeed()) await moments.loadFeed(); if (account.user()) mine = await moments.loadOf(account.user().username); } if (fScreen && fScreen.isConnected) drawFriends(fScreen); redrawYou(); pages.forEach((p) => p.refresh && p.refresh()); };
 
 // An invite link someone opened (…/?add=…): kept until there's an account to use it with.
-export function noteInvite(t) { if (/^[A-Za-z0-9_-]{20,64}$/.test(t)) { local.join = t; keep(); } }
+// On an iPhone the Home Screen copy keeps the link in its address (main.js), so it comes back on every open: a link
+// already used is remembered and left alone, so a request someone said no to never comes back.
+export function noteInvite(t) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(t) || (local.usedJoin || []).includes(t)) return;
+  local.join = t; keep();
+}
 export async function useInvite() {
   if (!local.join || !account.signedIn()) return null;
   const r = await account.call("/a/f/join", { t: local.join });
-  if (r.ok || r.error === "old_invite") { delete local.join; keep(); }
+  if (r.ok || r.error === "old_invite") { local.usedJoin = [...(local.usedJoin || []), local.join].slice(-10); delete local.join; keep(); }
   if (r.ok) { log("friend", "join"); await load(); }
   return r.ok ? r : null;
+}
+
+// Friend boxes (alex 2026-11-29, js/boxes.js): someone who came through a link tells the service once they've done a
+// card (a rest day doesn't count), then any phone collects the friend boxes waiting for it. Asked at most every
+// 10 minutes unless a card was just done. Returns how many arrived.
+let boxesAt = 0;
+export async function checkBoxes(now) {
+  if (!account.signedIn() || (!now && Date.now() - boxesAt < 600000)) return 0;
+  boxesAt = Date.now();
+  if (!local.startSent && (local.usedJoin || []).length && Object.values(store.get().days || {}).some((d) => d && d.card && d.card.done)) {
+    const r = await account.call("/a/f/started", {});
+    if (r.ok) { local.startSent = 1; keep(); }
+  }
+  const r = await account.call("/a/f/friendboxes", {});
+  if (!r.ok || !Array.isArray(r.boxes)) return 0;
+  r.boxes.forEach((b) => boxes.addFriendBox(b.from));
+  return r.boxes.length;
 }
 
 // ---------------- Bits ----------------
@@ -365,7 +389,7 @@ function body() {
     const list = moments.cachedFeed();
     if (!list) { parts.push(h("div.tab-empty.small", null, h("span.fr-ring", { role: "status", "aria-label": "Loading" }))); moments.loadFeed().then(() => fScreen && fScreen.isConnected && drawFriends(fScreen)); }
     else if (!list.length) parts.push(h("div.tab-empty.small", null, h("h2", null, "Nothing shared yet"), h("p", null, "When friends share a moment, it'll show here. Tap Share a moment to share one of yours.")));
-    else parts.push(moments.feedList(list, { onPerson: openPerson, onChange: (m, gone) => { if (gone) again(); } }));
+    else parts.push(moments.feedList(list, { where: "tab", onPerson: openPerson, onChange: (m, gone) => { if (gone) again(); } }));
   } else {
     parts.push(h("div.tab-empty.fr-start", null, faces(["sprout", "bunny", "bear"]),
       h("h2", null, "Add a few friends"),
@@ -381,12 +405,13 @@ function body() {
 }
 // A date a friend shared (alex 2026-11-27): "Mia invited you to Date night · Sat 5 Dec", Not this time / I'm in.
 const PLAN_NAMES = { 88: "Date night", 57: "Family meal", 60: "Family visit", 32: "Weekend plan", 563: "Weekend fun", 540: "Hobby class", 534: "Evening for fun", 523: "Careers chat", 482: "Holiday at home",
-  388: "Parkrun", 30: "Food at yours", 399: "Neighbours over", 6: "Hang out", 586: "Sunrise or sunset" };
+  388: "Parkrun", 30: "Food at yours", 399: "Neighbours over", 6: "Hang out", 586: "Sunrise or sunset", 25: "Come along" };
 const dayWords = (k) => { const d = new Date(k + "T12:00:00"); return d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""); };
 function planRow(x, redraw) {
   const go = (yes) => (e) => busy(e.currentTarget, async () => { if (!(await plans.answer(x.id, yes, "bell"))) note(SAY.offline); redraw && redraw(); });
   return h("div.fr-plan", null, pic(x.by, 40), h("div.fr-plan-col", null,
     h("span.fr-plan-text", null, h("b", null, shown(x.by)), ` invited you to ${PLAN_NAMES[x.card] || "a plan"} · ${dayWords(x.day)}`),
+    x.note ? h("span.fr-plan-note", null, `“${x.note}”`) : null,
     h("span.fr-plan-btns", null, small("I'm in", go(true), "main"), small("Not this time", go(false)))));
 }
 function requestRow(p) {
@@ -436,6 +461,7 @@ export function note(text) {
 
 // ---------------- Invite link ----------------
 // Daydeck.day/?add=…: lasts 14 days and works for a few friends; kept so sharing twice sends the same link.
+export const SHARE_TEXT = "I've been using Daydeck for calmer days. Join with my link and you'll get 3 free card designs after your first card.";
 export async function invite(btn) {
   return busy(btn, async () => {
     const u = (account.user() || {}).username;
@@ -448,7 +474,8 @@ export async function invite(btn) {
     const url = location.origin + "/?add=" + inv.t;
     log("friend", "invite");
     if (navigator.share) {
-      try { await navigator.share({ title: "Daydeck", text: "Add me as a friend on Daydeck", url }); } catch { /* they changed their mind */ }
+      // The person getting it hasn't seen a box yet, so it says card designs (alex 2026-11-29).
+      try { await navigator.share({ title: "Daydeck", text: SHARE_TEXT, url }); } catch { /* they changed their mind */ }
       return;
     }
     try { await navigator.clipboard.writeText(url); note("Link copied. Send it to a friend."); } catch { note(url); }
@@ -522,7 +549,7 @@ export function openAdd() {
     const waiting = data.asked.length ? h("section.fr-sec", null, h("h2.fr-sec-head", null, "Waiting for them"),
       data.asked.map((p) => row(p, sentBtn(p)))) : null;
     const inviteRow = h("button.fr-plain-row", { type: "button", onclick: (e) => invite(e.currentTarget) },
-      h("span.fr-ico", null, ICON.link()), h("span.fr-who", null, h("span.fr-name", null, "Invite friends to Daydeck"), h("span.fr-handle", null, "Send your link in any app")), h("span.set-chev", { "aria-hidden": "true" }, "›"));
+      h("span.fr-ico", null, ICON.link()), h("span.fr-who", null, h("span.fr-name", null, "Invite friends to Daydeck"), h("span.fr-handle", null, "You both get a friend box when they do their first card")), h("span.set-chev", { "aria-hidden": "true" }, "›"));
     return h("div.fr-stack", null,
       h("label.fr-search-wrap", null, h("span.fr-search-ico", { "aria-hidden": "true" }, MAG()), input), result, reqs,
       suggestions("add", () => pg && pg.refresh()), waiting, inviteRow,
@@ -697,9 +724,9 @@ function sure(p, what, pg) {
 // Then: thanks, and the choice to also hide their moments or block them. "They might not be safe" also shows how to
 // get help now (000, Lifeline), since that report is about worry for someone, not about rules.
 const WHY = [["hurtful", "Hurtful, bullying or hateful"], ["sexual", "Sexual or violent"], ["risk", "They might not be safe"], ["spam", "Spam or a fake account"], ["else", "Something else"]];
-export function openReport({ moment, comment, person, pg }) {
-  const kind = comment ? "comment" : moment ? "moment" : "person";
-  const who = comment ? comment.by : moment ? moment.by : person, title = comment ? "Report this comment" : moment ? "Report this moment" : `Report @${who.username}`;
+export function openReport({ moment, comment, person, plan, pg }) {
+  const kind = comment ? "comment" : moment ? "moment" : plan ? "invite" : "person";
+  const who = comment ? comment.by : moment ? moment.by : plan ? plan.by : person, title = comment ? "Report this comment" : moment ? "Report this moment" : plan ? "Report this invite" : `Report @${who.username}`;
   log("report_open", kind);
   openSheet((panel, close) => {
     const step1 = () => panel.replaceChildren(h("span.grabber", { "aria-hidden": "true" }), h("h2", null, title),
@@ -711,7 +738,7 @@ export function openReport({ moment, comment, person, pg }) {
       const note = h("textarea.fr-field.mo-cap", { maxlength: "300", rows: "3", placeholder: "Anything else we should know? (optional)", "aria-label": "Anything else we should know?" });
       const send = h("button.btn-main.fr-main", { type: "button" }, "Send report");
       send.addEventListener("click", () => busy(send, async () => {
-        const r = await account.call("/a/f/report", comment ? { comment: comment.id, why: k, note: note.value } : moment ? { moment: moment.id, why: k, note: note.value } : { username: who.username, why: k, note: note.value });
+        const r = await account.call("/a/f/report", comment ? { comment: comment.id, why: k, note: note.value } : moment ? { moment: moment.id, why: k, note: note.value } : plan ? { plan: plan.id, why: k, note: note.value } : { username: who.username, why: k, note: note.value });
         if (!r.ok) return friendsNote(r);
         log("report", { kind, why: WHY.findIndex((w) => w[0] === k) });
         step3(k);
