@@ -19,6 +19,8 @@ import * as when from "./when.js";
 import * as later from "./later.js";
 import * as firstday from "./firstday.js";
 import * as guide from "./guide.js";
+import * as feeling from "./feeling.js";
+import { face as crumbFace } from "./crumbs.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.
@@ -90,7 +92,9 @@ function fill(el, id, big) {
     // On home (alex 2026-11-17, B1): why it helps, with the study at the end, in one quiet line low on the card.
     !big && el.classList.contains("info") && c.why ? h("span.why", null, c.why.replace(/\.\s*$/, "") + (c.source ? ". " : ""), c.source ? h("span.src", null, c.source) : null) : null,
     c.own ? h("span.size.own", null, "Made by you") : c.lib ? h("span.size", null, c.by ? `Made by ${c.by}` : "Anonymous daydeck user") : h("span.size", null, SIZE[c.size] || c.size),
-    !big && testerOn() && !c.own && !c.lib ? thumbs(id) : null].filter(Boolean));
+    !big && testerOn() && !c.own && !c.lib ? thumbs(id) : null,
+    // The feeling first (js/feeling.js): a small green dot on a hand card that lifted them last time.
+    !big && el.classList.contains("hc") && feeling.lastLift(id) ? h("span.lift-dot", { "aria-hidden": "true" }) : null].filter(Boolean));
   el.setAttribute("aria-label", el.classList.contains("up") || big ? `${c.pillar}: ${c.text}` : "Face-down card");
 }
 
@@ -127,6 +131,7 @@ function hand(st, dealIn) {
     st.when = w; st.whenHow = how;
     deck.passed(st.ids.filter((x) => x !== id));
     log("card_keep", { id: deck.tid(id), draw: d.card.hands.length });
+    if (feeling.lastLift(id)) log("hand_dot_pick", deck.tid(id));
     big(st, id);
   };
   const keep = mainBtn("Keep this one", st.pick != null, () => keepAs(null, "keep"));
@@ -172,6 +177,10 @@ function hand(st, dealIn) {
   const palBub = (e, still) => { const p = palHere(); if (p && e.dataset.id === String(p.id)) together.bubble(e, p.who, { still }); };
   const say = () => {
     drawKeep();
+    // Once a dotted card is chosen, the line under the hand says how it felt last time (js/feeling.js).
+    const lifted = allUp() && st.pick != null && !later.isWeek(st.ids[st.pick]) ? feeling.lastLift(st.ids[st.pick]) : null;
+    hint.classList.toggle("lifted", !!lifted);
+    if (lifted) { hint.textContent = feeling.lastLine(lifted); return; }
     hint.textContent = !allUp() ? "Turn over all three cards" : st.pick == null ? (palHere() ? together.TOGETHER_HINT : "Tap a card to choose it")
       // A week card stays today's card until it's done (alex 2026-12-01): no new card is drawn while it runs.
       : later.isWeek(st.ids[st.pick]) ? "This stays your card until it's done." : "Keep it, or tap another";
@@ -184,6 +193,7 @@ function hand(st, dealIn) {
     guide.light(e, "flip", { mark: false, lift: true, where: "flow" });
   };
   const place = (e, t) => { e.style.transitionDuration = t + "s"; };
+  let dotted = ""; const dots = () => { const n = st.ids.filter((x) => feeling.lastLift(x)).length, key = st.ids.join(); if (n && key !== dotted) { dotted = key; log("hand_dot", n); } };
   const apply = (t = 0.45) => handEls.forEach((e, j) => { place(e, t); e.style.transform = H(j, j === st.pick ? 12 : 0); });
   const pile = () => order.forEach((e, i) => { place(e, 0); e.style.zIndex = i + 1; e.style.transform = P(i); });
 
@@ -197,7 +207,7 @@ function hand(st, dealIn) {
     mid.style.zIndex = 55; place(mid, T); mid.style.transform = H(1, st.pick === 1 ? 12 : 0);
     order.slice(0, N - 3).forEach((e, i) => { e.style.zIndex = i + 1; place(e, T); e.style.transform = AWAY(); });
     sides.forEach((e, i) => { e.style.zIndex = 50 + i; if (instant) { place(e, 0); e.style.transform = H(i ? 2 : 0, st.pick === (i ? 2 : 0) ? 12 : 0); } else { place(e, T); e.style.transform = AWAY(); } });
-    const done = () => { handEls.forEach((e) => (e.style.pointerEvents = "auto")); busy = false; say(); handEls.forEach((e, j) => { if (st.up[j]) palBub(e, true); }); lightNext(); };
+    const done = () => { handEls.forEach((e) => (e.style.pointerEvents = "auto")); busy = false; say(); dots(); handEls.forEach((e, j) => { if (st.up[j]) palBub(e, true); }); lightNext(); };
     if (instant) return done();
     busy = true;
     if (split) {
@@ -353,8 +363,29 @@ function big(st, id, { own = false } = {}) {
     helpers.replaceChildren(...(el ? [el] : []));
   };
   drawWhen();
+  // The feeling first (js/feeling.js): a card that lifted them last time shows that memory; any other deck card asks
+  // "How are you right now?" (five faces, never needed), so tonight can show a true before and after.
+  const mem = own ? null : feeling.lastLift(id);
+  let nowFace = null;
+  const feel = own || later.isWeek(id) ? null : mem ? (() => {
+    log("kept_memory", deck.tid(id));
+    return h("div.kept-mem", null, photos.has(mem.k) ? photos.img(mem.k) : null,
+      h("div.t", null, "Last time you did this,", h("br"), h("b", null, feeling.memWords(mem)), ` · ${later.shortDate(mem.k)}`));
+  })() : (() => {
+    const row = h("div.faces.none", { role: "group", "aria-label": "How are you right now?" });
+    feeling.FACE_WORDS.forEach((w, f) => {
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => {
+        nowFace = nowFace === f ? null : f;
+        row.classList.toggle("none", nowFace == null);
+        row.querySelectorAll("button").forEach((x, i) => x.setAttribute("aria-pressed", String(i === nowFace)));
+      } }, crumbFace(f, 40), w[0].toUpperCase() + w.slice(1));
+      row.append(b);
+    });
+    return h("div.kept-now", null, h("span.q", null, "How are you right now?"), row);
+  })();
   const doneBtn = mainBtn("Done", true, () => {
     guide.kept();
+    if (feel && !mem) { if (nowFace != null) d.card.now = nowFace; else delete d.card.now; log("now_face", nowFace == null ? "skip" : nowFace); }
     if (own) { if (!boxes.useExtra("pick")) return; d.card.own = true; deck.shown([id], k); log("card_keep", { id: deck.tid(id), draw: 0, own: 1 }); }
     d.card.id = id; d.card.at = Date.now(); together.kept(k, id, d.card); store.save(); deck.unsave(id);
     if (st.when && !own) when.keep(k, st.when, st.whenHow);   // the time on "I'll do it at"
@@ -370,7 +401,7 @@ function big(st, id, { own = false } = {}) {
   show(step(
     [roundBtn("back", "Back to the three", () => hand(st, false)), where("Today's card"), spacer()],
     [h("div.rise", null, holder)],
-    [helpers, doneBtn, LIFELINE()]));
+    [feel, helpers, doneBtn, LIFELINE()].filter(Boolean)));
   // Day one: the first time the "I'll do it at" line shows, its time breathes (js/guide.js, alex 2026-12-01); then Done
   // lights, after time to read the card. Only one light at a time.
   const lightDone = () => guide.light(doneBtn, "kept", { wait: 5000, where: "flow" });
@@ -418,9 +449,21 @@ export function openDraw(onDone) { begin(onDone); log("card_open_draw"); drawSte
 // "How did doing it feel?" in the evening (alex 2026-11-17): one screen. "Didn't get to it" is one of the answers and
 // clears the others. extra = anything to show under the answers ("+ Make my own card").
 export const NOT_DONE = "Didn't get to it";
+// The echo (alex 2026-12-02, js/feeling.js): as a lifting feeling is picked for a card that brought the same feeling
+// before, one green line says so ("Calmer, like last time."). Only for cards that could echo, and it keeps its room
+// from the start, so nothing moves when it fills in.
+function echoLine(id, felt) {
+  if (!feeling.canEcho(id)) return null;
+  const el = h("p.felt-echo", { "aria-live": "polite" });
+  let told = false;
+  const say = () => { const t = feeling.echo(id, [...felt]); el.textContent = t; if (t && !told) { told = true; log("echo_seen", deck.tid(id)); } };
+  say();
+  return { el, say };
+}
 export function howStep(id, ans, back, done, label, { did = false, extra = null, onChange = null } = {}) {
   const c = deck.card(id), felt = new Set(ans.felt || []);
   if (!did && ans.how === 0) felt.add(NOT_DONE);
+  const echo = echoLine(id, felt);
   const upPill = library.thumbPill(id);   // a library card: "Thumbs up for Tom" (alex 2026-11-18)
   const go = mainBtn("Done", false, () => {
     if (upPill && upPill.getAttribute("aria-pressed") === "true" && !felt.has(NOT_DONE)) library.up(id);
@@ -434,14 +477,14 @@ export function howStep(id, ans, back, done, label, { did = false, extra = null,
       if (felt.has(w)) felt.delete(w);
       else if (w === NOT_DONE) { felt.clear(); felt.add(w); }
       else { felt.delete(NOT_DONE); felt.add(w); }
-      ready(); if (onChange) onChange([...felt]);
+      ready(); if (echo) echo.say(); if (onChange) onChange([...felt]);
     } });
   pp.el.querySelectorAll(".pills").forEach((x) => (x.style.justifyContent = "center"));
   ready();
   return step(
     [roundBtn("back", "Back", back), where(label), spacer()],
     [h("div.mini.rise", null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[c.pillar] || "#a9a59d" } }), c.pillar), h("span", null, c.text)),
-      h("div.rise", null, h("div.col", { style: { gap: "16px" } }, h("h1.q", null, "How did doing it feel?"), pp.el, upPill)), extra ? h("div.rise", null, extra) : null].filter(Boolean),
+      h("div.rise", null, h("div.col", { style: { gap: "16px" } }, h("h1.q", null, "How did doing it feel?"), pp.el, upPill, echo && echo.el)), extra ? h("div.rise", null, extra) : null].filter(Boolean),
     [go, LIFELINE()]);
 }
 
@@ -626,9 +669,11 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
   if (did) { const t = tickEl(c); t.classList.add("fresh-tick"); did.replaceWith(t); }
 
   const felt = new Set(), main = deck.feltMain(c.pillar), more = deck.FELT.filter((w) => !main.includes(w));
+  const echo = echoLine(id, felt);
   // Day one (js/guide.js): once a word is picked, Done lights after a pause, with no dim, so the words stay easy to see.
   const pp = pillPicker({ main, more, picked: felt, noAdd: true, onToggle: (w) => {
     felt.has(w) ? felt.delete(w) : felt.add(w);
+    if (echo) echo.say();
     if (felt.size) guide.light(ok, "felt", { dim: false, wait: 5000, keep: ask, where: "flow" }); else guide.clearIf("felt");
   } });
   pp.el.querySelectorAll(".pills").forEach((x) => (x.style.justifyContent = "center"));
@@ -636,7 +681,7 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
   const ok = h("button.ok", { type: "button" }, "Done");
   const later = h("button.btn-text.later", { type: "button" }, "Not now");
   const upPill = library.thumbPill(id);   // a library card: "Thumbs up for Tom", one more answer (alex 2026-11-18)
-  const ask = h("div.did-ask", { role: "group", "aria-label": "How did doing it feel?" }, h("p.did-q", null, "How did doing it feel?"), pp.el, upPill, ok, later);
+  const ask = h("div.did-ask", { role: "group", "aria-label": "How did doing it feel?" }, h("p.did-q", null, "How did doing it feel?"), pp.el, upPill, echo && echo.el, ok, later);
 
   // The card shrinks to half, its top 20px higher; the question sits 20px under it.
   // Measured where things sit at rest (offsets ignore movement), so a tap while home is still rising in after a draw
