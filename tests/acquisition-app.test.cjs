@@ -98,9 +98,12 @@ const ALLOW = `localStorage.setItem("daydeck-acq-test", "1");`;
   // Offline: kept, then sent once back online.
   { const o = await open({ fail: true });
     const waiting = await o.p.evaluate(() => JSON.parse(localStorage.getItem("daydeck-acq")).q.map((e) => e.e).join());
-    check(waiting === "website_visit,onboarding_started" && o.sent.length === 0, "offline, the visit and setup starting wait on the phone");
+    check(waiting === "website_visit,active_day,onboarding_started" && o.sent.length === 0, "offline, the visit and setup starting wait on the phone");
     o.up(); await o.p.evaluate(() => dispatchEvent(new Event("online"))); await o.p.waitForTimeout(1000);
-    check(o.names().join() === "website_visit,onboarding_started", "back online, they go once");
+    check(o.names().join() === "website_visit,active_day,onboarding_started", "back online, they go once");
+    // Daily use (Analytics tab, 2026-12-02): opened today goes once a day, however often Daydeck comes back.
+    await o.p.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }); await o.p.waitForTimeout(2000);
+    check(o.names().filter((e) => e === "active_day").length === 1, "opened today is counted once a day");
     check(await o.p.evaluate(() => JSON.parse(localStorage.getItem("daydeck-acq")).q.length) === 0, "and leaves the queue");
     check(await o.p.evaluate(() => !(JSON.parse(localStorage.getItem("daydeck") || "{}").acq)), "it's kept apart from the days, so it's never backed up");
     await o.ctx.close(); }

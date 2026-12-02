@@ -14,6 +14,7 @@
 // A card's photos together (alex 2026-12-01): once a card that runs over several days is done, the photos taken on
 // its days go as one moment (kind "photos"). Friends swipe through them sideways, with small dots under the photo;
 // each keeps the card's words and says which day it was ("Move · Day 2 of 3").
+import * as acq from "./acq.js";
 import { h, MOODS, dayKey, addDays, DAY_NAME, MONTH, keyDate, reduceMotion } from "./util.js";
 import { now } from "./clock.js";
 import * as store from "./store.js";
@@ -166,6 +167,7 @@ export async function shareWeek(w, canvas, { moods = true } = {}) {
   if (!photo) { friends.note("Your week's card couldn't be shared. Try again in a moment."); return false; }
   const r = await account.call("/a/f/share", { day: w, item: "week", kind: "week", text: "", pillar: "", status: "", cap: "", photo });
   if (!r.ok) { friends.note(friends.say(r)); return false; }
+  acq.momentShared();
   log("share", { kind: "week", ago: 0, mood: moods ? 1 : 0, cap: 0, again: r.again ? 1 : 0, from: "recap" });
   friends.sharedQuietly();
   friends.note(r.again ? "Updated on your profile." : "Shared to your profile. Your friends will see it.");
@@ -412,7 +414,8 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
         done = true;
         const framing = isPhoto ? { crop: framed || crop.z > 1 || crop.y !== 0.5 || crop.x !== 0.5 ? 1 : 0 } : {};
         if (edit) log("moment_edit", { kind: chosen.kind, cap: text.value.trim() !== (edit.cap || "").trim() ? 1 : 0, rep: swapped ? 1 : 0, ...framing, ...(back ? { pos: pos[0] } : {}) });
-        else log("share", { kind: chosen.kind, ago: days.indexOf(k), mood: body.mood ? 1 : 0, cap: text.value.trim() ? 1 : 0, again: r.again ? 1 : 0, from, ...(back ? { card: sendCard ? 1 : 0, pos: pos[0] } : {}), ...(isSet ? { n: kept.length, of: chosen.of } : {}), ...framing, ...(body.look ? { look: body.look } : {}) });
+        else acq.momentShared();
+        if (!edit) log("share", { kind: chosen.kind, ago: days.indexOf(k), mood: body.mood ? 1 : 0, cap: text.value.trim() ? 1 : 0, again: r.again ? 1 : 0, from, ...(back ? { card: sendCard ? 1 : 0, pos: pos[0] } : {}), ...(isSet ? { n: kept.length, of: chosen.of } : {}), ...framing, ...(body.look ? { look: body.look } : {}) });
         pg.close(); friends.note(edit ? "Saved. Friends see the new version." : "Shared with your friends.");
         if (edit) { pics.delete(r.moment.id); if (feed) feed = feed.map((x) => (x.id === r.moment.id ? r.moment : x)); saved && saved(r.moment); }
         else { feed = null; friends.afterShare(); }

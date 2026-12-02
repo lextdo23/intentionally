@@ -357,7 +357,7 @@ function render(moment) {
   const markDid = () => {
     const d = store.day(k), p = deck.card(c.id).pillar;
     d.card.done = true; d.pil = [p].concat((d.pil || []).filter((x) => x !== p)); store.save();
-    log("card_did", deck.tid(c.id)); when.doneLog(d.card); notify.sync(); together.done(k, c.id);
+    log("card_did", deck.tid(c.id)); acq.cardDone(); when.doneLog(d.card); notify.sync(); together.done(k, c.id);
     friends.checkBoxes(true);   // someone who came through a friend's link: their first card brings both of them a friend box
     if (later.isWeek(c.id)) later.tick(k, k);   // a week card: today is its first day ticked (js/later.js)
     askFelt(card, c.id, { mid, hide: main,

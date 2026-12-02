@@ -8,7 +8,10 @@
 import { DurableObject } from "cloudflare:workers";
 
 export const EVENTS = ["website_visit", "install_instructions_viewed", "install_button_clicked", "pwa_installed", "pwa_first_launch",
-  "pwa_launch", "onboarding_started", "onboarding_completed", "onboarding_returning", "first_checkin_completed"];
+  "pwa_launch", "onboarding_started", "onboarding_completed", "onboarding_returning", "first_checkin_completed",
+  // Daily use (alex 2026-12-02, thread "Build a tester analytics dashboard"): each at most once a day per phone, except
+  // moment_shared. Still anonymous totals.
+  "active_day", "morning_checkin", "evening_checkin", "card_done", "photo_added", "moment_shared"];
 const PLATFORMS = ["ios", "android", "desktop", "other"], MODES = ["browser", "app"];
 const WORD = /^[a-z0-9_-]{1,40}$/, ID = /^[0-9a-f]{16}$/, DAYK = /^\d{4}-\d\d-\d\d$/;
 const DAY = 86400000, HOUR = 3600000;
@@ -27,7 +30,13 @@ export function clean(e, at = Date.now()) {
 
 export async function metrics(req, env, path, { reply, gate, sha }) {
   const store = env.METRICS.get(env.METRICS.idFromName("all"));
-  if (req.method === "GET" && path === "/m/acq") { const no = await gate(req, env); if (no) return no; return reply(await store.acq()); }
+  if (req.method === "GET" && path === "/m/acq") {
+    const no = await gate(req, env); if (no) return no;
+    // Sign-ups per day for the Analytics tab: counts of accounts made, from the accounts service (never who).
+    let signups = null;
+    try { if (env.ACCOUNTS) signups = await env.ACCOUNTS.get(env.ACCOUNTS.idFromName("book")).signups(); } catch { signups = null; }
+    return reply({ ...(await store.acq()), signups });
+  }
   if (req.method !== "POST" || path !== "/m/hit") return reply({ error: "not found" }, 404);
   const text = await req.text();
   if (text.length > LIMITS.bytes) return reply({ error: "too big" }, 413);

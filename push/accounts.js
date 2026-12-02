@@ -394,6 +394,19 @@ export class Accounts extends DurableObject {
     const name = String((u && u.name) || "").toLowerCase();
     return !!name && DEV_NAMES.concat(String((this.env && this.env.DEV_NAMES) || "").split(",").filter(Boolean)).includes(name);
   }
+  // Sign-ups per day (alex 2026-12-02, the tester page's Analytics tab): how many accounts were made each Sydney day in
+  // the last 400 days, nothing else. alex's test and dev accounts are left out. Deleted accounts are gone from it.
+  async signups(at = Date.now()) {
+    const tests = TEST_ACCOUNTS.concat(String((this.env && this.env.TEST_ACCOUNTS) || "").split(",").filter(Boolean));
+    const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" });
+    const out = {};
+    for (const u of this.sql.exec("SELECT name, email, made FROM users WHERE made >= ?", at - 400 * 86400000).toArray()) {
+      if (this.isDev(u) || tests.includes(await hash(String(u.email || "").trim().toLowerCase()))) continue;
+      const d = fmt.format(new Date(u.made));
+      out[d] = (out[d] || 0) + 1;
+    }
+    return out;
+  }
   async publicUser(u) {
     const tests = TEST_ACCOUNTS.concat(String((this.env && this.env.TEST_ACCOUNTS) || "").split(",").filter(Boolean));
     const dev = this.isDev(u);

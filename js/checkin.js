@@ -44,6 +44,10 @@ export function close(saved) {
   if (current) { current.classList.remove("in"); current.classList.add("out"); const c = current; setTimeout(() => c.remove(), 300); current = null; }
   if (saved) syncNotify();
   if (track && saved) acq.checkedIn();   // first_checkin_completed, once, after a new setup (js/acq.js)
+  if (track && saved) {   // anonymous daily counts for the Analytics tab (js/acq.js)
+    if (track.kind === "am") acq.morningDone();
+    if (track.kind === "pm") { acq.eveningDone(); const d = store.get().days[dayKey()]; if (d && d.card && d.card.done) acq.cardDone(); }
+  }
   if (track) { log(track.kind + (saved ? "_done" : "_quit"), saved ? (track.kind === "am" ? { secs: Math.round((Date.now() - track.t0) / 1000), set: track.set || "none" } : { secs: Math.round((Date.now() - track.t0) / 1000) }) : track.step); track = null; }
   const f = finish; finish = null; f && f(saved);
 }
