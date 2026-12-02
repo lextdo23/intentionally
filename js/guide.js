@@ -13,9 +13,11 @@ export const DAYS = 7;
 const g = () => store.get().guide;
 // Setup has just finished for someone new.
 export function begin() { const s = store.get(); s.guide = { at: dayKey() }; store.save(); }
-export function active(id) {
+// late: a light for something that opens after the first week (making your own card, about day 9).
+export function active(id, late = false) {
   const x = g();
   if (!x || x[id]) return false;
+  if (late) return true;
   return (keyDate(dayKey()) - keyDate(x.at)) / 864e5 < DAYS;
 }
 export function done(id) { const x = g(); if (!x || x[id]) return; x[id] = 1; store.save(); }
@@ -44,17 +46,19 @@ export const showing = () => (cur && cur.lit ? cur.id : null);
 //   lift    raise the element above its neighbours while lit (a card under another card)
 //   where   "home" waits while anything is over home; "flow" only for sheets
 //   next    called once this light is over (a tap, or away), so a second light can follow the first
-export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = true, keep = null, lift = false, where = "home", next = null } = {}) {
-  if (!active(id)) return;
+//   onShow  called with the element as it lights (the slider shows its swaying handle then)
+//   late    not only in the first week (for things that open later)
+export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = true, keep = null, lift = false, where = "home", next = null, onShow = null, late = false } = {}) {
+  if (!active(id, late)) return;
   const find = typeof el === "function" ? el : () => el;
   if (cur && cur.id === id && cur.lit && cur.find() === find()) return;   // already lit: a fresh call leaves it be
   clear();
-  const c = (cur = { id, find, dim, breaths, mark, keep, lift, where, next, lit: false, t: 0 });
+  const c = (cur = { id, find, dim, breaths, mark, keep, lift, where, next, onShow, lit: false, t: 0 });
   const arm = () => { clearTimeout(c.t); c.t = setTimeout(fire, wait); };
   const fire = () => {
     if (cur !== c) return;
     const e = c.find();
-    if (!e || !e.isConnected || !active(id)) return clear();
+    if (!e || !e.isConnected || !active(id, late)) return clear();
     if (busy(where) || !e.getClientRects().length) return arm();
     show(c, e);
   };
@@ -72,6 +76,7 @@ export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = tru
 function show(c, e) {
   c.lit = true; c.el = e;
   if (c.mark) done(c.id);
+  if (c.onShow) c.onShow(e);
   const rm = reduceMotion();
   const box = document.createElement("div");
   box.className = "guide" + (c.dim ? " dim" : "") + (rm ? " still" : "");

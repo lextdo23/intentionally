@@ -1684,6 +1684,13 @@ body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, 
 .guide.out { opacity: 0; transition: opacity .25s ease; }
 @keyframes guide-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes guide-rip { 0%, 40% { box-shadow: 0 0 0 0 rgba(239, 237, 233, .32); } 100% { box-shadow: 0 0 0 12px rgba(239, 237, 233, 0); } }
+/* End your day's slider, day one: the real handle hides while a drawn one sways in its place (js/checkin.js). */
+.slide-nub { position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 16px; background: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, .4); opacity: 0; pointer-events: none; }
+input[type=range].nudging + .slide-nub { opacity: 1; animation: slide-nub 2.4s ease-in-out infinite; }
+input[type=range].nudging::-webkit-slider-thumb { opacity: 0; }
+input[type=range].nudging::-moz-range-thumb { opacity: 0; }
+@keyframes slide-nub { 0%, 100% { translate: 0; } 25% { translate: -10px; } 75% { translate: 10px; } }
+@media (prefers-reduced-motion: reduce) { input[type=range].nudging + .slide-nub { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .guide { animation: none; } .guide::after { animation: none; box-shadow: 0 0 0 2px rgba(239, 237, 233, .5); } .guide.out { transition: none; } }
 
 /* Choosing when, reworked (alex 2026-12-01): "I'll do it at [Lunch · 12:30 pm ↕]" on the kept card and under today's

@@ -18,8 +18,10 @@ import * as crumbs from "./crumbs.js";
 import * as feeling from "./feeling.js";
 import * as acq from "./acq.js";
 import * as photos from "./photos.js";
+import * as guide from "./guide.js";
 import * as ideas from "./photo-ideas.js";
 import { openCamera } from "./camera.js";
+import { bubble } from "./path.js";
 
 // A photo, caught at the end of the day (alex 2026-12-02: "users forget to add a photo"). Once today's card is done and
 // there's no photo yet, one quiet row on the first evening step, with the card's photo idea; it opens the phone's own
@@ -248,8 +250,18 @@ export function evening(onDone) {
     const next = mainBtn(st.touched ? "Next" : "Slide to answer", st.touched, two);
     const range = h("input", { type: "range", min: "0", max: "100", value: String(Math.round(st.v)), "aria-label": "How was today?", "data-focus": "" });
     const upd = () => { const m = toMood(st.v); word.textContent = st.touched ? MOODS[m] : " "; word.style.color = `rgb(${mix(st.v).join(" ")})`; range.setAttribute("aria-valuetext", MOODS[m]); tint(); };
-    range.addEventListener("input", () => { st.v = +range.value; st.touched = true; next.textContent = "Next"; next.setAttribute("aria-disabled", "false"); upd(); });
+    range.addEventListener("input", () => { st.v = +range.value; st.touched = true; next.textContent = "Next"; next.setAttribute("aria-disabled", "false"); upd(); unnudge(); });
     upd();
+    // Day one (alex 2026-12-02, thread "Finish tutorials for every feature"): someone new who hasn't touched the slider
+    // after a moment sees the rest dim and its handle sway left and right ("slide me", not "tap me"). The real handle
+    // hides while a drawn one sways in its place. Touching the slider ends it; once ever.
+    const nub = h("span.slide-nub", { "aria-hidden": "true" });
+    const unnudge = () => { guide.done("slide"); guide.clearIf("slide"); range.classList.remove("nudging"); nub.remove(); };
+    const sway = () => {
+      const w = range.offsetWidth, x = range.offsetLeft + 16 + (w - 32) * (+range.value / 100);
+      Object.assign(nub.style, { left: `${x - 16}px`, top: `${range.offsetTop + range.offsetHeight / 2 - 16}px` });
+      range.classList.add("nudging");
+    };
     // Crumbs (alex 2026-11-23): today's crumbs first, so there's something to look back on before answering.
     // Part of this step, not a step of its own. The latest four show; the rest are in Your days.
     const cr = crumbs.ofDay(k);
@@ -260,6 +272,10 @@ export function evening(onDone) {
       [roundBtn("close", "Not now", () => close(false)), where(`End your day · 1 of ${N}`), spacer()],
       [replay, h("h1.q.rise", null, "How was today?"), h("div.rise", null, word), h("div.col.rise", { style: { gap: "8px" } }, range, h("div.ends", null, h("span", null, "Awful"), h("span", null, "Great")))],
       [photoCue(k), next, LIFELINE()]));
+    if (!st.touched && guide.active("slide")) {
+      range.parentElement.style.position = "relative"; range.after(nub);
+      guide.light(nub, "slide", { where: "flow", onShow: sway, next: unnudge });
+    }
   };
   const two = () => {
     const m = toMood(st.v), b = band(m), s2 = store.get();
@@ -311,6 +327,10 @@ export function evening(onDone) {
       [roundBtn("back", "Back", two), where(`End your day · 3 of ${N}`), spacer()],
       [h("h1.q.rise", null, "Anything else go well today?"), h("div.rise", null, ownArea(k, make))],
       [mainBtn("Done", true, save), LIFELINE()]));
+    // Making your own card (alex 2026-12-02, thread "Finish tutorials for every feature"): the first night it's here,
+    // after a pause, "Make my own card" breathes with the rest dimmed. Done or any tap clears it; it's never a must.
+    // It opens about day 9, so this light isn't held to the first week. Not on the card's own step, where they're answering.
+    if (!(store.get().days[k] || {}).made) guide.light(() => document.querySelector(".own-btn"), "own", { where: "flow", late: true });
   };
   const save = () => {
     const s2 = store.get(), d = store.day(k), m = toMood(st.v), b = band(m), n = dayNum(k);
@@ -396,4 +416,17 @@ function tonightStep(t) {
   feeling.seen(t);
   log("tonight_seen", t.v);
   show(step([spacer(), where("End your day"), spacer()], body.filter(Boolean), foot));
+  // Day one (alex 2026-12-02, thread "Finish tutorials for every feature"): the first time a card lifted someone new,
+  // a bubble grows out of the feeling word to say why it was asked. Only for a lift, because only then does it come
+  // back (the hand's dot, the kept card's memory). About 4 seconds or a tap; once ever.
+  const mem = t.v === "a1" && t.kind === "lift" && feeling.memOf(t.word);
+  if (mem && guide.active("tonight")) {
+    guide.done("tonight");
+    setTimeout(() => {
+      const w = [...document.querySelectorAll(".tn-row")].map((r) => r.querySelector("b")).find((b) => b && b.textContent === t.rows.find((r) => r.label === "After your card").word);
+      if (!w || !w.isConnected || !document.body.classList.contains("in-flow")) return;
+      bubble(w, "This comes back.", ` Next time you draw this card, you'll see ${mem}.`, null, null, { grow: true, ms: 4000 });
+      log("guide", { s: "tonight", a: "seen" });
+    }, reduceMotion() ? 400 : 1000);
+  }
 }
