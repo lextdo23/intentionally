@@ -554,10 +554,11 @@ function drawAll(D) {
 
   // Day one, shown by doing (js/guide.js, alex 2026-11-29): when someone pauses at a step, the next thing to tap breathes.
   // One record each time a light ends: tapped the lit thing, tapped somewhere else, or (Add a photo) it stopped by itself.
-  { const ev = by("guide").map((e) => e.val || {}), names = [["start", "Start your day / Draw your card"], ["flip", "Turn a card over"], ["keep", "Keep this one"], ["when", "The time on the kept card"], ["kept", "Done on the kept card"], ["did", "I did it"], ["felt", "Done after how it felt"], ["photo", "Add a photo"], ["end", "End your day"], ["days", "The Your days row"], ["days_why", "Day one bubble in Your days"]];
+  { const ev = by("guide").map((e) => e.val || {}), names = [["start", "Start your day / Draw your card"], ["flip", "Turn a card over"], ["keep", "Keep this one"], ["when", "The time on the kept card"], ["kept", "Done on the kept card"], ["did", "I did it"], ["felt", "Done after how it felt"], ["photo", "Add a photo"], ["end", "End your day"], ["days", "The Your days row"], ["days_why", "Day one bubble in Your days"], ["slide", "End your day's slider (sways)"], ["tonight", "\"This comes back\" bubble at night"]];
+    const SHOWN = ["Day one bubble in Your days", "End your day's slider (sways)", "\"This comes back\" bubble at night"];
     const rows = names.map(([id, label]) => { const x = ev.filter((v) => v.s === id); return [label, x.length, x.filter((v) => v.a === "tap").length]; });
     html += sec("Do the day-one lights help?", "New people only, in their first week. A light shows only when someone stops at a step for a moment. Shown, then how many tapped the lit thing (the rest tapped elsewhere or let it stop).",
-      ev.length ? bars(rows.filter((r) => r[1]).map(([l, n, t]) => [l === "Day one bubble in Your days" ? `${l}: shown ${n}` : `${l}: ${t} of ${n} tapped it`, n]), Math.max(...rows.map((r) => r[1])))
+      ev.length ? bars(rows.filter((r) => r[1]).map(([l, n, t]) => [SHOWN.includes(l) ? `${l}: shown ${n}` : `${l}: ${t} of ${n} tapped it`, n]), Math.max(...rows.map((r) => r[1])))
       : `<p class="sub">No lights shown yet.</p>`,
       "a step that lights for most people is a step that isn't clear on its own; lights tapped elsewhere mean the light pointed at the wrong thing."); }
 

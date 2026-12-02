@@ -485,6 +485,8 @@ export function howStep(id, ans, back, done, label, { did = false, extra = null,
       else if (w === NOT_DONE) { felt.clear(); felt.add(w); }
       else { felt.delete(NOT_DONE); felt.add(w); }
       ready(); if (echo) echo.say(); if (onChange) onChange([...felt]);
+      // The same day-one light as home's "I did it" (alex 2026-12-02): Done breathes 3s after a word, no dim. Once ever.
+      if (felt.size) guide.light(go, "felt", { dim: false, wait: 3000, keep: pp.el, where: "flow" }); else guide.clearIf("felt");
     } });
   pp.el.querySelectorAll(".pills").forEach((x) => (x.style.justifyContent = "center"));
   ready();
@@ -681,7 +683,7 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
   const pp = pillPicker({ main, more, picked: felt, noAdd: true, onToggle: (w) => {
     felt.has(w) ? felt.delete(w) : felt.add(w);
     if (echo) echo.say();
-    if (felt.size) guide.light(ok, "felt", { dim: false, wait: 5000, keep: ask, where: "flow" }); else guide.clearIf("felt");
+    if (felt.size) guide.light(ok, "felt", { dim: false, wait: 3000, keep: ask, where: "flow" }); else guide.clearIf("felt");
   } });
   pp.el.querySelectorAll(".pills").forEach((x) => (x.style.justifyContent = "center"));
   pp.el.querySelectorAll(":scope > .pills > .pill").forEach((b, i) => b.style.setProperty("--i", i));

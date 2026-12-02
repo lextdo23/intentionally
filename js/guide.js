@@ -44,12 +44,13 @@ export const showing = () => (cur && cur.lit ? cur.id : null);
 //   lift    raise the element above its neighbours while lit (a card under another card)
 //   where   "home" waits while anything is over home; "flow" only for sheets
 //   next    called once this light is over (a tap, or away), so a second light can follow the first
-export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = true, keep = null, lift = false, where = "home", next = null } = {}) {
+//   onShow  called with the element as it lights (the slider shows its swaying handle then)
+export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = true, keep = null, lift = false, where = "home", next = null, onShow = null } = {}) {
   if (!active(id)) return;
   const find = typeof el === "function" ? el : () => el;
   if (cur && cur.id === id && cur.lit && cur.find() === find()) return;   // already lit: a fresh call leaves it be
   clear();
-  const c = (cur = { id, find, dim, breaths, mark, keep, lift, where, next, lit: false, t: 0 });
+  const c = (cur = { id, find, dim, breaths, mark, keep, lift, where, next, onShow, lit: false, t: 0 });
   const arm = () => { clearTimeout(c.t); c.t = setTimeout(fire, wait); };
   const fire = () => {
     if (cur !== c) return;
@@ -72,6 +73,7 @@ export function light(el, id, { dim = true, wait = 1500, breaths = 0, mark = tru
 function show(c, e) {
   c.lit = true; c.el = e;
   if (c.mark) done(c.id);
+  if (c.onShow) c.onShow(e);
   const rm = reduceMotion();
   const box = document.createElement("div");
   box.className = "guide" + (c.dim ? " dim" : "") + (rm ? " still" : "");

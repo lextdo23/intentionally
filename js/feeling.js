@@ -44,6 +44,8 @@ export function lastLift(id, k = dayKey()) {
   const t = times(id, k)[0];
   return t && isLift(t.word) ? { k: t.k, word: t.word } : null;
 }
+// "…you'll see it left you calmer." (the tonight bubble, day one)
+export const memOf = (w) => MEM[w] || null;
 export const lastLine = (l) => (l ? LAST[l.word] || "This one lifted you last time." : "");
 export const memWords = (l) => (l ? MEM[l.word] || "it lifted you" : "");
 export const short = (w) => SHORT[w] || w;
