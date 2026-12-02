@@ -3,6 +3,7 @@ import { MOODS, MOOD_COL } from "./util.js";
 import { SLEEP_TAGS, SLEEP_MORE, FEELINGS } from "./words.js";
 import { BANK } from "./cards-data.js";
 import { usageHtml, wireGrid } from "./testers-usage.js";
+import { wireAcq } from "./testers-acq.js";
 const HOW = ["Didn't get to it", "Drained", "Okay", "Good", "Loved it"];
 // Same order as FELT in js/deck.js: testers send positions in this list, never words.
 const FELT = ["Enjoyed it", "Proud of myself", "Glad it's done", "Calmer", "Closer to someone", "More energy", "Felt like me", "Hard", "Drained me", "Not for me"];
@@ -49,7 +50,7 @@ const GROUP = { "Do people choose when?": "cards", "Which cards are \"Not for me
   "How does setup go?": "setup", "How does signing up go?": "setup", "How do people get around?": "setup", "Do people add friends?": "setup", "Do people share moments?": "setup", "Do people comment?": "setup", "Do friend notifications help?": "setup", "Which pillars and mindsets do people choose?": "setup", "How fast do people level up?": "setup", "Do people open their boxes?": "setup", "Which looks do people collect?": "setup", "Do people open their weekly wrapped?": "checkins", "Do weekly recap reminders help?": "checkins", "Do people take photos?": "cards", "Cards waiting for you": "library", "Reports waiting for you": "reports", "How the card library is used": "library" };
 // The Usage tab (alex 2026-11-26, js/testers-usage.js): its sections all sit on that tab.
 ["Every tester's days", "How long has each tester been on Daydeck?", "What does each tester do each day?", "Do people come back after day one?", "How often do people open it?", "How long do people stay?", "What do people do each visit?", "When do people do their card?", "Recent visits", "Does it run smoothly?"].forEach((t) => (GROUP[t] = "usage"));
-const TABS = [["overview", "Overview"], ["usage", "Usage"], ["reports", "Reports"], ["cards", "Cards"], ["library", "Library"], ["checkins", "Check-ins"], ["setup", "Setup"], ["testers", "Testers"]];
+const TABS = [["overview", "Overview"], ["usage", "Usage"], ["acq", "Acquisition"], ["reports", "Reports"], ["cards", "Cards"], ["library", "Library"], ["checkins", "Check-ins"], ["setup", "Setup"], ["testers", "Testers"]];
 const sec = (title, ask, body, means, later) => `<section data-g="${GROUP[title] || "overview"}" class="${later ? "later" : ""}"><h2>${title}</h2><p class="ask">${ask}</p>${body}${means ? `<p class="means"><b>What this means:</b> ${means}</p>` : ""}</section>`;
 const item = (q, meta, chip, look) => `<div class="item"><span>${esc(q)}</span><span class="meta">${esc(meta)}</span>${chip ? `<span class="chip ${look ? "look" : "ok"}">${esc(chip)}</span>` : ""}</div>`;
 const notYet = (title, what) => sec(title, `Starts filling in once ${what} is built in the app.`, "", "", true);
@@ -489,7 +490,7 @@ function drawAll(D) {
       "If people make lots of cards for one pillar, the deck may be missing cards they'd like there."); }
   // The card library (alex 2026-11-18): cards people chose to show to everyone wait here for alex's Yes or No.
   // The waiting list comes straight from the service (libraryView), not from tester data.
-  // Reports (social step 5): what friends reported, for alex to look at. Typed words only ever go on the page as text.
+// Reports (social step 5): what friends reported, for alex to look at. Typed words only ever go on the page as text.
   html += reportsSec();
   html += sec("Cards waiting for you", "Cards people chose to show to everyone. Fix the words if you need to, then say Yes or No. Only Yes cards are ever shown, and the maker only hears back on a Yes.",
     `<details class="rules"><summary>Your rules for checking</summary><p class="note"><b>Say No if the card:</b> is rude, cruel, sexual, or mentions drugs or getting drunk · could hurt someone (risky stunts, extreme fasting, pushing past pain) · mentions calories, weight, or good and bad food · names a real person, phone number, address, @handle or website · is an ad or tells you to buy something · is a joke or nonsense, not something you could do · talks about self-harm or suicide (never public).</p><p class="note"><b>Fix and say Yes if:</b> it has spelling or grammar slips · it's too long (trim to one clear action). Things like a partner, a car or a coffee are fine; a trip overseas isn't.</p></details><div id="libq"><p class="sub">Loading…</p></div>`, "");
@@ -719,6 +720,9 @@ function drawAll(D) {
   // Usage tab (alex 2026-11-26)
   html += usageHtml(testers, ev, today, { bars, sec, esc, median, keyOf, dayDiff, pct });
 
+  // Acquisition tab (alex 2026-12-02, js/testers-acq.js): anonymous daily totals, loaded on their own.
+  html += `<div data-g="acq" id="acqbox"><section><h2>Acquisition</h2><p class="sub">Loading…</p></section></div>`;
+
   // Testers table + actions
   const fmt = (t) => new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
   html += `<section data-g="testers"><h2>Testers</h2><p class="ask">Everyone sharing with you.</p><p class="note">${testers.length} of ${PLACES} places used. The service takes up to ${PLACES} testers; remove someone to free a place.</p>${removedMsg ? `<p class="sub" aria-live="polite">${esc(removedMsg)}</p>` : ""}
@@ -746,6 +750,7 @@ function drawAll(D) {
   wireGrid($("out"));
   libraryView();
   reportsView();
+  acqView();
   let tab = "overview"; try { tab = localStorage.getItem("daydeck-tester-tab") || tab; } catch {}
   const show = (k, top) => {
     if (!TABS.some(([x]) => x === k)) k = "overview";
@@ -897,6 +902,17 @@ async function libraryView() {
 }
 
 // ---------------- Reports: what friends reported ----------------
+// Install and acquisition counts (push/metrics.js): same password and lockout as everything else here.
+async function acqView() {
+  const box = $("acqbox"); if (!box) return;
+  try {
+    const res = await fetch(`${SERVICE}/m/acq`, { headers: { Authorization: "Bearer " + pw } });
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json(); if (!Array.isArray(d.rows)) throw new Error("shape");
+    wireAcq(box, d.rows);
+  } catch { box.innerHTML = `<section><h2>Acquisition</h2><p class="sub">Couldn't load the counts. Check you're online and reload.</p></section>`; }
+}
+
 // Reports (social step 5): what friends reported, for alex to look at. Typed words only ever go on the page as text.
 function reportsSec() {
   return sec("Reports waiting for you", "Things people reported from the ••• on a friend's moment or profile. The person reported is never told who reported them. A moment reported by three people is already held back from feeds until you answer.",

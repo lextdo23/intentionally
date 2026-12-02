@@ -15,6 +15,7 @@ import * as later from "./later.js";
 import * as deck from "./deck.js";
 import * as levels from "./levels.js";
 import * as crumbs from "./crumbs.js";
+import * as acq from "./acq.js";
 
 // Starts a flow from somewhere else (the card draw from home): the sun stays, home steps back.
 export function begin(onDone) { finish = onDone; track = null; document.body.classList.add("in-flow"); }
@@ -42,6 +43,7 @@ export function close(saved) {
   document.documentElement.style.removeProperty("--glow");
   if (current) { current.classList.remove("in"); current.classList.add("out"); const c = current; setTimeout(() => c.remove(), 300); current = null; }
   if (saved) syncNotify();
+  if (track && saved) acq.checkedIn();   // first_checkin_completed, once, after a new setup (js/acq.js)
   if (track) { log(track.kind + (saved ? "_done" : "_quit"), saved ? (track.kind === "am" ? { secs: Math.round((Date.now() - track.t0) / 1000), set: track.set || "none" } : { secs: Math.round((Date.now() - track.t0) / 1000) }) : track.step); track = null; }
   const f = finish; finish = null; f && f(saved);
 }

@@ -26,6 +26,11 @@ name = "VAULTS"
 class_name = "Vault"
 
 # Photo backup (photos.js): the private R2 bucket alex made in Cloudflare (2026-11-21).
+# Install and acquisition counts (metrics.js, alex 2026-12-02): anonymous daily totals, no IDs.
+[[durable_objects.bindings]]
+name = "METRICS"
+class_name = "Metrics"
+
 [[r2_buckets]]
 binding = "PHOTOS"
 bucket_name = "daydeck-photos"
@@ -41,3 +46,7 @@ new_sqlite_classes = ["Testers"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Accounts", "Vault"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Metrics"]
