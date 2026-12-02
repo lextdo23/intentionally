@@ -46,7 +46,7 @@ function bars(rows, max, unit = "") {
   max = max || Math.max(1, ...rows.map((r) => r[1]));
   return `<div class="bars">${rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><span class="t"><i style="width:${Math.min(100, v / max * 100)}%"></i></span><span class="n">${v}${unit}</span></div>`).join("")}</div>`;
 }
-const GROUP = { "Do people choose when?": "cards", "Does giving the feeling back help?": "cards", "Which cards are \"Not for me\"?": "cards", "Do dates and week cards get used?": "cards", "Which cards need a look?": "cards", "Card thumbs": "cards", "Cards people make": "cards", "Do card reminders help?": "cards",
+const GROUP = { "Do people choose when?": "cards", "Does giving the feeling back help?": "cards", "Do days without the card still give something back?": "cards", "Which cards are \"Not for me\"?": "cards", "Do dates and week cards get used?": "cards", "Which cards need a look?": "cards", "Card thumbs": "cards", "Cards people make": "cards", "Do card reminders help?": "cards",
   "How did testers feel?": "checkins", "Do nudges bring people in?": "checkins", "Which morning lines get tapped?": "checkins", "Who has notifications on?": "checkins", "Which words do people use, and which never?": "checkins", "Dragging the sun and moon": "checkins", "Going to sleep": "checkins", "Do the patterns feel true?": "checkins", "Is the sleep chart read?": "checkins", "Do people share with their doctor?": "checkins", "Do people use Crumbs?": "checkins", "Do people read how activities felt?": "cards",
   "How does setup go?": "setup", "How does signing up go?": "setup", "How do people get around?": "setup", "Do people add friends?": "setup", "Do people share moments?": "setup", "Do people comment?": "setup", "Do friend notifications help?": "setup", "Which pillars and mindsets do people choose?": "setup", "How fast do people level up?": "setup", "Do people open their boxes?": "setup", "Which looks do people collect?": "setup", "Do people open their weekly wrapped?": "checkins", "Do weekly recap reminders help?": "checkins", "Do people take photos?": "cards", "Cards waiting for you": "library", "Reports waiting for you": "reports", "How the card library is used": "library" };
 // The Usage tab (alex 2026-11-26, js/testers-usage.js): its sections all sit on that tab.
@@ -66,7 +66,7 @@ const isArr = (x) => Array.isArray(x), arrOrNone = (x) => x == null || Array.isA
 const UNLOCK_NAMES = [["days", "Your days"], ["friends", "Friends"], ["recap", "Weekly recap"], ["library", "Cards"], ["own", "Own card"], ["months", "Month and Year"]];
 const SHAPE = {
   // The feeling first (alex 2026-12-02, js/feeling.js): which screen tonight, dots in the hand, the echo, the kept card.
-  tonight_seen: (v) => v === "a1" || v === "a3", hand_dot: (v) => isInt(v, 1, 3), hand_dot_pick: isNum, echo_seen: isNum, kept_memory: isNum,
+  tonight_seen: (v) => ["a1", "a3", "n2", "n3", "n7"].includes(v), helped: (v) => isInt(v, 0, 4), am_feel_line: (v) => v === "rough" || v === "rested", rough_card: isNum, rough_pick: isNum, hand_dot: (v) => isInt(v, 1, 3), hand_dot_pick: isNum, echo_seen: isNum, kept_memory: isNum,
   now_face: (v) => v === "skip" || isInt(v, 0, 4),
   card_tap_start: (v) => v === "am" || v === "draw",   // tapped the face-down card to start the morning (alex 2026-11-27)
   open: (v) => v == null || v === "nudge", close: (v) => isInt(v, 0, 14400),   // close: seconds the app was open (alex 2026-11-26)
@@ -484,6 +484,16 @@ function drawAll(D) {
         (faced.length ? `<p class="note">How they were right now:</p>` + bars(FW.map((w, i) => [w, faced.filter((e) => e.val === i).length]), Math.max(1, faced.length)) : "")
       : `<p class="sub">Nothing given back yet.</p>`,
       "dotted cards kept well above chance means the feeling pulls people back to what helped. If the face is mostly left, the evening's before and after leans on how rested they were instead.");
+  }
+  // Days the card wasn't done (alex 2026-12-02): something still given back, from their own past days.
+  {
+    const ts = by("tonight_seen"), hl = by("helped"), ml = by("am_feel_line"), rc = by("rough_card"), rp = by("rough_pick");
+    const n = (v) => ts.filter((e) => e.val === v).length;
+    html += sec("Do days without the card still give something back?", "On an evening the card wasn't done, a low day ends on \"You've had days like this before.\" or \"On a day like this, this still helped.\" (taking turns), and a good day asks \"Anything that helped?\" (at most twice a week). The morning check-in adds a line under How rested when their past mornings make it true, and after a rough night or a low evening one hand card can be one that helped on a harder day. Only which screen, how many things were tapped, which morning line and card numbers are sent, never the words.",
+      n("n2") || n("n3") || n("n7") || ml.length || rc.length ? bars([["Low evening: days like this before", n("n2")], ["Low evening: what still helped", n("n3")], ["Good evening: asked what helped", n("n7")], ["Tapped at least one thing that helped", hl.filter((e) => e.val > 0).length], ["Morning line after a rough night", ml.filter((e) => e.val === "rough").length], ["Morning line after a rested night", ml.filter((e) => e.val === "rested").length], ["Hands with a card that helped on a rough day", rc.length], ["Kept that card", rp.length]]) +
+        (rc.length ? `<p class="note">That card was kept in ${Math.round(100 * rp.length / rc.length)}% of hands that had it. By chance it would be about 33%.</p>` : "")
+      : `<p class="sub">Nothing given back on a day without the card yet.</p>`,
+      "if people who skip the card still come back for End your day, these screens are doing their job. If \"Anything that helped?\" is mostly left empty, the low-day screens will rarely have words to show; ask fewer times or with different choices.");
   }
 
   html += sec("Which cards need a look?", "How the daily card draw goes, and which cards people pass over, don't get to, or mark as needing work. Only card numbers are sent; the words come from the app's own list.",

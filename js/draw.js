@@ -94,7 +94,7 @@ function fill(el, id, big) {
     c.own ? h("span.size.own", null, "Made by you") : c.lib ? h("span.size", null, c.by ? `Made by ${c.by}` : "Anonymous daydeck user") : h("span.size", null, SIZE[c.size] || c.size),
     !big && testerOn() && !c.own && !c.lib ? thumbs(id) : null,
     // The feeling first (js/feeling.js): a small green dot on a hand card that lifted them last time.
-    !big && el.classList.contains("hc") && feeling.lastLift(id) ? h("span.lift-dot", { "aria-hidden": "true" }) : null].filter(Boolean));
+    !big && el.classList.contains("hc") && (feeling.lastLift(id) || feeling.roughId() === id) ? h("span.lift-dot", { "aria-hidden": "true" }) : null].filter(Boolean));
   el.setAttribute("aria-label", el.classList.contains("up") || big ? `${c.pillar}: ${c.text}` : "Face-down card");
 }
 
@@ -113,9 +113,13 @@ export function drawSteps() {
   const k = dayKey(), d = store.day(k);
   // Leaving and coming back keeps the same three (and the same number of draws).
   if (!d.card || !d.card.hands || !d.card.hands.length) {
-    const { ids, pal } = together.forHand(k, deck.draw3([], k));   // now and then, a card a friend kept today (js/together.js)
-    d.card = { hands: [ids] }; if (pal) together.note(k, 0, pal); deck.shown(ids, k); store.save();
+    // After a rough night or a low evening, one spot can go to a card that lifted them on a harder day (js/feeling.js).
+    const r = feeling.roughHand(k, deck.draw3([], k), deck.dealable(k));
+    const { ids, pal } = together.forHand(k, r.ids);   // now and then, a card a friend kept today (js/together.js)
+    d.card = { hands: [ids] }; if (r.rough && ids.includes(r.rough)) d.card.rough = r.rough;
+    if (pal) together.note(k, 0, pal); deck.shown(ids, k); store.save();
     log("card_draw", ids.map(deck.tid));
+    if (d.card.rough) log("rough_card", deck.tid(d.card.rough));
   }
   const st = { ids: d.card.hands[d.card.hands.length - 1].slice(), up: [false, false, false], pick: null, smaller: null };
   hand(st, true);
@@ -132,6 +136,7 @@ function hand(st, dealIn) {
     deck.passed(st.ids.filter((x) => x !== id));
     log("card_keep", { id: deck.tid(id), draw: d.card.hands.length });
     if (feeling.lastLift(id)) log("hand_dot_pick", deck.tid(id));
+    if (feeling.roughId(k) === id) log("rough_pick", deck.tid(id));
     big(st, id);
   };
   const keep = mainBtn("Keep this one", st.pick != null, () => keepAs(null, "keep"));
@@ -178,8 +183,10 @@ function hand(st, dealIn) {
   const say = () => {
     drawKeep();
     // Once a dotted card is chosen, the line under the hand says how it felt last time (js/feeling.js).
-    const lifted = allUp() && st.pick != null && !later.isWeek(st.ids[st.pick]) ? feeling.lastLift(st.ids[st.pick]) : null;
-    hint.classList.toggle("lifted", !!lifted);
+    const pid = allUp() && st.pick != null && !later.isWeek(st.ids[st.pick]) ? st.ids[st.pick] : null;
+    const rough = pid != null && feeling.roughId(k) === pid, lifted = pid != null && !rough ? feeling.lastLift(pid) : null;
+    hint.classList.toggle("lifted", !!(lifted || rough));
+    if (rough) { hint.textContent = feeling.ROUGH_LINE; return; }
     if (lifted) { hint.textContent = feeling.lastLine(lifted); return; }
     hint.textContent = !allUp() ? "Turn over all three cards" : st.pick == null ? (palHere() ? together.TOGETHER_HINT : "Tap a card to choose it")
       // A week card stays today's card until it's done (alex 2026-12-01): no new card is drawn while it runs.
@@ -193,7 +200,7 @@ function hand(st, dealIn) {
     guide.light(e, "flip", { mark: false, lift: true, where: "flow" });
   };
   const place = (e, t) => { e.style.transitionDuration = t + "s"; };
-  let dotted = ""; const dots = () => { const n = st.ids.filter((x) => feeling.lastLift(x)).length, key = st.ids.join(); if (n && key !== dotted) { dotted = key; log("hand_dot", n); } };
+  let dotted = ""; const dots = () => { const n = st.ids.filter((x) => feeling.lastLift(x) || feeling.roughId(k) === x).length, key = st.ids.join(); if (n && key !== dotted) { dotted = key; log("hand_dot", n); } };
   const apply = (t = 0.45) => handEls.forEach((e, j) => { place(e, t); e.style.transform = H(j, j === st.pick ? 12 : 0); });
   const pile = () => order.forEach((e, i) => { place(e, 0); e.style.zIndex = i + 1; e.style.transform = P(i); });
 

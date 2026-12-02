@@ -191,8 +191,13 @@ export function morning(onDone) {
   const rested = h("div.pills", { style: { justifyContent: "center" }, role: "radiogroup", "aria-label": "How rested do you feel?" },
     RESTED.map((label, i) => h("button.pill", { role: "radio", "aria-checked": String(st.rested === i), "aria-pressed": String(st.rested === i), onclick: (e) => {
       st.rested = i; at("rested"); rested.querySelectorAll(".pill").forEach((p, j) => { p.setAttribute("aria-pressed", String(j === i)); p.setAttribute("aria-checked", String(j === i)); });
-      done.setAttribute("aria-disabled", "false");
+      done.setAttribute("aria-disabled", "false"); nightLine();
     } }, label)));
+  // M1 (alex 2026-12-02): last night, in a feeling, from their own past mornings. Only when it's true.
+  const amLine = feeling.canNightLine(k) ? h("p.am-line", { "aria-live": "polite" }) : null, amSaid = new Set();
+  const nightLine = () => { if (!amLine) return; const n = feeling.nightLine(st.rested, k);
+    amLine.replaceChildren(...(n ? [h("b", { style: { color: n.col } }, n.head), " ", n.line] : []));
+    if (n && !amSaid.has(n.kind)) { amSaid.add(n.kind); log("am_feel_line", n.kind); } };
   const moreBtn = h("button.btn-quiet", { onclick: () => extras() });
   const moreLabel = () => (moreBtn.textContent = st.tags.size ? `About last night · ${st.tags.size} noted` : "Add more about last night");
   moreLabel();
@@ -214,7 +219,8 @@ export function morning(onDone) {
       h("div.times.rise", null, h("label.time", null, h("span", null, "Went to sleep"), tBed, iBed), h("label.time", null, h("span", null, "Woke up"), tWake, iWake)),
       fromBtn ? h("p.from-btn.rise", null, "From your sleep button. Move them if they're off.") : null,
       h("div.col.rise", { style: { gap: "8px" } }, h("span.q2", null, "How rested do you feel?"), rested)],
-    [moreBtn, done, LIFELINE()]));
+    [amLine, moreBtn, done, LIFELINE()].filter(Boolean)));
+  nightLine();
 }
 
 // ---------------- Evening: mood, then feelings ----------------
@@ -326,7 +332,7 @@ export function evening(onDone) {
     st.feel.forEach((w) => { if (w !== "Not sure") L[w] = n; });
     if (!s2.started) s2.started = k;
     store.save();
-    const t = feeling.tonight(k);   // the feeling, given back (js/feeling.js), on days the card was done
+    const t = feeling.night(k);   // the feeling, given back (js/feeling.js): the done card's screen, else a no-card one
     if (t) tonightStep(t); else close(true);
   };
   tint(); one();
@@ -336,14 +342,48 @@ export function evening(onDone) {
 // (alex 2026-12-02, mockups https://claude.ai/artifact/2eWf2bjrrjTH54UvUh9yeg) The last screen of End your day on days
 // the card was done. A1: how they woke, how the card left them, how the day ended. A3: today beside the last two times
 // this card lifted them. Feeling words only, never numbers. Goodnight goes home.
+const feelWordsOf = (d) => (d && d.feel ? d.feel.filter((w) => w !== "Not sure").slice(0, 3) : []).concat(d && d.mood != null && !(d.feel || []).length ? [MOODS[d.mood]] : []);
 function tonightStep(t) {
   at("tonight");
   const k = t.k, c = deck.card(t.id) || {};
   const pic = (day, cls) => photos.has(day)
     ? h(`div.${cls}`, null, photos.img(day, cls === "tn-card" ? "full" : "thumb"))
     : h(`div.${cls}.face`, null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[c.pillar] || "#a9a59d" } }), c.pillar || ""), h("span.tn-task", null, c.text || ""));
-  let body;
-  if (t.v === "a3") {
+  // A day's own picture: its photo, else its card's face, else the feelings it was named by.
+  const dayPic = (day, id, cls, words) => { const cc = id ? deck.card(id) || {} : null;
+    return photos.has(day) ? h(`div.${cls}`, null, photos.img(day, "thumb"))
+      : cc ? h(`div.${cls}.face`, null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[cc.pillar] || "#a9a59d" } }), cc.pillar || ""), h("span.tn-task", null, cc.text || ""))
+      : h(`div.${cls}.face.words`, null, ...(words || []).map((w) => h("span", null, w.toLowerCase()))); };
+  const col = (c, w) => h("b", { style: { color: c } }, w);
+  let body, foot = [mainBtn("Goodnight", true, () => close(true)), LIFELINE()];
+  if (t.v === "n2") {
+    // Days like this before: an earlier low day, and the okay day after it. Only ever true; never about the card.
+    const dn = (store.get().days || {})[t.nk] || {};
+    body = [h("h1.tn-big.rise", null, "You've had days like this before."),
+      h("p.sub.tn-sub.rise", null, "On ", later.shortDate(t.pk), ", you felt ", col(t.col, t.word), " too. The next day was ", col(t.nextCol, t.next), "."),
+      h("div.tn-pair.rise", null,
+        h("div.tn-mini", null, dayPic(t.pk, null, "tn-pic", t.feel.length ? t.feel : [t.mood]), h("b", { style: { color: t.col } }, t.mood), h("span", null, later.shortDate(t.pk))),
+        h("span.tn-arrow", { "aria-hidden": "true" }, "›"),
+        h("div.tn-mini", null, dayPic(t.nk, dn.card && dn.card.done ? dn.card.id : null, "tn-pic", feelWordsOf(dn)), h("b", { style: { color: t.nextCol } }, MOODS[dn.mood]), h("span", null, later.shortDate(t.nk)))),
+      t.good ? h("div.tn-said.rise", null, h("span", null, "On a good day, you said what helped:"), h("b", null, t.good.words.join(" · ")), h("span.when", null, later.shortDate(t.good.k))) : null];
+  } else if (t.v === "n3") {
+    // What helped on a day like this: a card that still lifted them on an earlier low day.
+    const cc = deck.card(t.id) || {};
+    body = [h("h1.tn-big.rise", null, "On a day like this, this still helped."),
+      h("div.tn-top.rise", { style: { marginTop: "24px" } }, photos.has(t.pk) ? h("div.tn-card", null, photos.img(t.pk, "full")) : h("div.tn-card.face", null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[cc.pillar] || "#a9a59d" } }), cc.pillar || ""), h("span.tn-task", null, cc.text || ""), h("span.tn-felt", null, feeling.short(t.word))),
+        photos.has(t.pk) ? h("div.tn-stamp", null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[cc.pillar] || "#a9a59d" } }), cc.pillar || ""), h("b", null, cc.text || ""), h("span.tn-felt", null, feeling.short(t.word))) : null),
+      h("p.sub.tn-sub.rise", null, "A ", col(t.col, t.mood), " day, ", later.shortDate(t.pk))];
+  } else if (t.v === "n7") {
+    // A good day: anything that helped? Optional; Goodnight works with nothing picked. Shown on a harder day (N2).
+    const picked = new Set(t.picked || []);
+    const pills = h("div.pills.tn-pills.rise", null, feeling.HELPED.map((w) => h("button.pill", { "aria-pressed": String(picked.has(w)), onclick: (e) => {
+      picked.has(w) ? picked.delete(w) : picked.add(w); e.currentTarget.setAttribute("aria-pressed", String(picked.has(w)));
+      feeling.helped(k, feeling.HELPED.filter((x) => picked.has(x)));
+    } }, w)));
+    body = [h("h1.tn-big.rise", null, h("span", { style: { color: CHART_COL[t.mood] } }, "A good day.")),
+      h("p.sub.tn-sub.rise", null, "Anything that helped? Next time a day is harder, you'll see it."), pills];
+    foot = [mainBtn("Goodnight", true, () => { log("helped", picked.size); close(true); }), LIFELINE()];
+  } else if (t.v === "a3") {
     const head = t.same ? h("h1.tn-big", null, h("span", { style: { color: feeling.KIND_COL.lift } }, feeling.short(t.word)), " again.") : h("h1.tn-big", null, "It lifted you ", h("span", { style: { color: feeling.KIND_COL.lift } }, "again"), ".");
     const mini = (x, today) => h(`div.tn-mini${today ? ".today" : ""}`, null, pic(x.k, "tn-pic"), h("b", null, feeling.short(x.word)), h("span", null, today ? "Today" : later.shortDate(x.k)));
     body = [h("div.rise", null, head), h("p.sub.tn-sub.rise", null, "Like the last times you did it."),
@@ -355,5 +395,5 @@ function tonightStep(t) {
   }
   feeling.seen(t);
   log("tonight_seen", t.v);
-  show(step([spacer(), where("End your day"), spacer()], body.filter(Boolean), [mainBtn("Goodnight", true, () => close(true)), LIFELINE()]));
+  show(step([spacer(), where("End your day"), spacer()], body.filter(Boolean), foot));
 }
