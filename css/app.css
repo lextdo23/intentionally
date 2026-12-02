@@ -572,6 +572,9 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .undo-slot .fade-in { animation: undo-in .6s ease both; }
 .undo-slot.still .undo, .undo-slot.still .add-photo { animation: none; }
 .undo-slot .undo { font-size: 13px; color: var(--dim); animation: undo-in .6s ease both; }
+/* While "How did doing it feel?" is open, nothing else sits under the card (alex 2026-12-02): the strip keeps its room, it just goes quiet. */
+.undo-slot > * { transition: opacity .25s ease; }
+body.in-ask .undo-slot > * { opacity: 0; pointer-events: none; animation: none; }
 @keyframes undo-in { from { opacity: 0 } }
 /* "How did doing it feel?" right after "I did it", on home (draw.js askFelt). One soft move: the question and pills
    rise in a little after the card starts shrinking, and leave together. */
