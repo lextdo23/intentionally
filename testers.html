@@ -150,6 +150,34 @@ select{min-height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.
 .v.up{background:rgba(169,196,181,.16);color:var(--ok)}.v.dn{background:rgba(224,165,126,.18);color:var(--warn)}
 .v.who{background:rgba(255,255,255,.06);color:var(--dim);font-weight:500}
 .v svg{width:12px;height:12px}.v.dn svg{transform:scaleY(-1)}
+/* Analytics tab (js/testers-analytics.js, alex 2026-12-02): a shop-style dashboard; every chart has both axes */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.an-head{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}.an-head .ask{margin-top:4px}
+.an-picks{display:flex;gap:8px;flex-wrap:wrap}
+.an-pick select{min-height:44px;border-radius:12px;border:1px solid rgba(239,237,233,.18);background:#1e1f23;color:var(--ink);font:inherit;font-size:15px;padding:0 12px}
+.an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.an-card,.an-box{background:rgba(255,255,255,.05);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.an-box{gap:12px}.an-box h2{font-size:20px}.an-box .ask{margin-top:-6px}.an-box .ask b{color:var(--ink)}
+.an-k{font-size:13px;color:var(--dim);text-decoration:underline dotted rgba(239,237,233,.35);text-underline-offset:4px}
+.an-v{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.an-v b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.an-ch{font-size:13px;font-weight:600;border-radius:8px;padding:2px 8px;white-space:nowrap;justify-self:end;align-self:center}
+.an-ch.up{color:var(--ok);background:rgba(169,196,181,.12)}.an-ch.down{color:var(--warn);background:rgba(224,165,126,.12)}
+.an-foot{font-size:12px;color:var(--dim)}
+.an-svg{width:100%;height:auto;display:block;overflow:visible}
+.an-svg .an-lab{fill:var(--dim)}.an-svg .an-end{fill:var(--sun);font-weight:600}
+.an-svg .an-grid{stroke:rgba(239,237,233,.08)}.an-svg .an-axis{stroke:rgba(239,237,233,.35)}
+.an-svg .an-cur{fill:none;stroke:var(--sun);stroke-width:2;stroke-linejoin:round}.an-svg .an-cur.big{stroke-width:3}
+.an-svg .an-prev{fill:none;stroke:rgba(239,237,233,.38);stroke-width:1.5;stroke-dasharray:4 4}.an-svg .an-area{fill:rgba(242,192,143,.1)}
+.an-svg .an-bar{fill:rgba(242,192,143,.6)}.an-svg .an-bar.last{fill:var(--sun)}
+.an-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}
+.an-rows{display:flex;flex-direction:column;gap:10px}
+.an-row{display:grid;grid-template-columns:minmax(96px,150px) 1fr auto;gap:10px;align-items:center;font-size:15px}
+.an-row b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.an-row small{color:var(--dim);font-weight:400;margin-left:4px}
+.an-track{height:10px;border-radius:5px;background:rgba(239,237,233,.08);overflow:hidden}.an-track i{display:block;height:100%;background:var(--sun);border-radius:5px}
+.an-act{display:grid;grid-template-columns:minmax(110px,150px) 1fr auto;gap:12px;align-items:center}
+.an-act>div{display:flex;flex-direction:column;font-size:15px}.an-act small{font-size:13px;color:var(--dim)}
+@media (max-width:520px){.an-act{grid-template-columns:1fr auto}.an-act .an-svg{grid-column:1/-1;grid-row:2}}
+.an-more{margin-top:16px}
 </style>
 </head>
 <body>

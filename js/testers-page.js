@@ -4,6 +4,7 @@ import { SLEEP_TAGS, SLEEP_MORE, FEELINGS } from "./words.js";
 import { BANK } from "./cards-data.js";
 import { usageHtml, wireGrid } from "./testers-usage.js";
 import { wireAcq } from "./testers-acq.js";
+import { wireAnalytics } from "./testers-analytics.js";
 const HOW = ["Didn't get to it", "Drained", "Okay", "Good", "Loved it"];
 // Same order as FELT in js/deck.js: testers send positions in this list, never words.
 const FELT = ["Enjoyed it", "Proud of myself", "Glad it's done", "Calmer", "Closer to someone", "More energy", "Felt like me", "Hard", "Drained me", "Not for me"];
@@ -50,7 +51,7 @@ const GROUP = { "Do people choose when?": "cards", "Which cards are \"Not for me
   "How does setup go?": "setup", "How does signing up go?": "setup", "How do people get around?": "setup", "Do people add friends?": "setup", "Do people share moments?": "setup", "Do people comment?": "setup", "Do friend notifications help?": "setup", "Which pillars and mindsets do people choose?": "setup", "How fast do people level up?": "setup", "Do people open their boxes?": "setup", "Which looks do people collect?": "setup", "Do people open their weekly wrapped?": "checkins", "Do weekly recap reminders help?": "checkins", "Do people take photos?": "cards", "Cards waiting for you": "library", "Reports waiting for you": "reports", "How the card library is used": "library" };
 // The Usage tab (alex 2026-11-26, js/testers-usage.js): its sections all sit on that tab.
 ["Every tester's days", "How long has each tester been on Daydeck?", "What does each tester do each day?", "Do people come back after day one?", "How often do people open it?", "How long do people stay?", "What do people do each visit?", "When do people do their card?", "Recent visits", "Does it run smoothly?"].forEach((t) => (GROUP[t] = "usage"));
-const TABS = [["overview", "Overview"], ["usage", "Usage"], ["acq", "Acquisition"], ["reports", "Reports"], ["cards", "Cards"], ["library", "Library"], ["checkins", "Check-ins"], ["setup", "Setup"], ["testers", "Testers"]];
+const TABS = [["analytics", "Analytics"], ["overview", "Overview"], ["usage", "Usage"], ["reports", "Reports"], ["cards", "Cards"], ["library", "Library"], ["checkins", "Check-ins"], ["setup", "Setup"], ["testers", "Testers"]];
 const sec = (title, ask, body, means, later) => `<section data-g="${GROUP[title] || "overview"}" class="${later ? "later" : ""}"><h2>${title}</h2><p class="ask">${ask}</p>${body}${means ? `<p class="means"><b>What this means:</b> ${means}</p>` : ""}</section>`;
 const item = (q, meta, chip, look) => `<div class="item"><span>${esc(q)}</span><span class="meta">${esc(meta)}</span>${chip ? `<span class="chip ${look ? "look" : "ok"}">${esc(chip)}</span>` : ""}</div>`;
 const notYet = (title, what) => sec(title, `Starts filling in once ${what} is built in the app.`, "", "", true);
@@ -720,8 +721,10 @@ function drawAll(D) {
   // Usage tab (alex 2026-11-26)
   html += usageHtml(testers, ev, today, { bars, sec, esc, median, keyOf, dayDiff, pct });
 
-  // Acquisition tab (alex 2026-12-02, js/testers-acq.js): anonymous daily totals, loaded on their own.
-  html += `<div data-g="acq" id="acqbox"><section><h2>Acquisition</h2><p class="sub">Loading…</p></section></div>`;
+  // Analytics tab (alex 2026-12-02, js/testers-analytics.js), first: anonymous daily totals from every phone and sign-ups
+  // per day, loaded on their own; the Acquisition detail (js/testers-acq.js) sits under it on the same tab.
+  html += `<div data-g="analytics" id="anbox"><section><h2>Analytics</h2><p class="sub">Loading…</p></section></div>`;
+  html += `<div data-g="analytics" id="acqbox"></div>`;
 
   // Testers table + actions
   const fmt = (t) => new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
@@ -751,7 +754,8 @@ function drawAll(D) {
   libraryView();
   reportsView();
   acqView();
-  let tab = "overview"; try { tab = localStorage.getItem("daydeck-tester-tab") || tab; } catch {}
+  let tab = "analytics"; try { tab = localStorage.getItem("daydeck-tester-tab") || tab; } catch {}
+  if (tab === "acq") tab = "analytics";   // the Acquisition tab folded into Analytics (2026-12-02)
   const show = (k, top) => {
     if (!TABS.some(([x]) => x === k)) k = "overview";
     document.querySelectorAll("#out [data-g]").forEach((el) => (el.hidden = el.dataset.g !== k));
@@ -909,8 +913,9 @@ async function acqView() {
     const res = await fetch(`${SERVICE}/m/acq`, { headers: { Authorization: "Bearer " + pw } });
     if (!res.ok) throw new Error(res.status);
     const d = await res.json(); if (!Array.isArray(d.rows)) throw new Error("shape");
+    const an = $("anbox"); if (an) wireAnalytics(an, d.rows, d.signups || null);
     wireAcq(box, d.rows);
-  } catch { box.innerHTML = `<section><h2>Acquisition</h2><p class="sub">Couldn't load the counts. Check you're online and reload.</p></section>`; }
+  } catch { const an = $("anbox"); if (an) an.innerHTML = `<section><h2>Analytics</h2><p class="sub">Couldn't load the counts. Check you're online and reload.</p></section>`; }
 }
 
 // Reports (social step 5): what friends reported, for alex to look at. Typed words only ever go on the page as text.

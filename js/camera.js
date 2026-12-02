@@ -1,6 +1,7 @@
 // The camera, inside a big card (alex 2026-11-18, option B "like Snapchat"). What you see in the card is the photo you
 // get: the card's shape, with the card's words as a layer on top that you can turn off. Or pick one from your photos.
 // Nothing is saved until "Use this photo".
+import * as acq from "./acq.js";
 import { h, reduceMotion } from "./util.js";
 import * as store from "./store.js";
 import { log } from "./tester.js";
@@ -97,7 +98,7 @@ export function openCamera(k, { onSaved, onClosed } = {}) {
   async function keep() {
     if (!shot) return;
     use.disabled = true;
-    try { await photos.save(k, shot, { src, words: wordsOn }); log("photo_idea", kind); }
+    try { await photos.save(k, shot, { src, words: wordsOn }); log("photo_idea", kind); acq.photoAdded(); }
     catch { use.disabled = false; use.textContent = "Couldn't save. Try again"; return; }
     onClosed = null; close();
     onSaved && onSaved();

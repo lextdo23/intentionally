@@ -8,6 +8,10 @@
 // browser's appinstalled: Android and computers, never iPhone), pwa_first_launch (first standalone open on this app
 // storage: the main install number), pwa_launch (every later fresh standalone open), onboarding_started,
 // onboarding_completed, onboarding_returning ("I already have an account"), first_checkin_completed.
+// Daily use (alex 2026-12-02, thread "Build a tester analytics dashboard": everyone, anonymous counts): active_day
+// (opened Daydeck today, browser or app), morning_checkin, evening_checkin, card_done and photo_added, each at most
+// once a calendar day per phone, so a day's total is how many phones did it; moment_shared every time a moment goes to
+// friends (never an edit). Still no ID: the service can't tell whether two counts came from the same phone.
 //
 // Kept on the phone under its own key (daydeck-acq), apart from the days, so it's never backed up or in Save a copy.
 // Real time on purpose (not now() from js/clock.js): these are calendar days the service checks, not app days.
@@ -114,6 +118,19 @@ export function onboardingDone(path) {
 }
 // Only for a phone that went through setup as someone new, never one that signed back in or had Daydeck already.
 export function checkedIn() { const s = load(); if (!s.obd || s.ret) return; onceOnly("fc", "first_checkin_completed"); }
+// At most once a calendar day on this phone (the real day, like the service checks): "how many phones did it today".
+export function daily(e) {
+  if (off()) return;
+  const s = load(), d = today();
+  if (!s.dd || typeof s.dd !== "object") s.dd = {};
+  if (s.dd[e] === d) return;
+  s.dd[e] = d; save(); track(e);
+}
+export const morningDone = () => daily("morning_checkin");
+export const eveningDone = () => daily("evening_checkin");
+export const cardDone = () => daily("card_done");
+export const photoAdded = () => daily("photo_added");
+export const momentShared = () => track("moment_shared");
 export const instructionsViewed = () => { if (sessionFlag("iv")) track("install_instructions_viewed"); };
 
 // A browser session: this tab, until 30 minutes go by with Daydeck out of sight.
@@ -155,6 +172,7 @@ export function start({ hasDays = false } = {}) {
       else { save(); track("pwa_first_launch"); }
     } else { save(); track("pwa_launch"); }
   } else { save(); visit(); }
+  daily("active_day");
   if (!started) {
     started = true;
     addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); offer = ev; waiters.splice(0).forEach((fn) => { try { fn(); } catch { /* never stop */ } }); });
@@ -162,7 +180,7 @@ export function start({ hasDays = false } = {}) {
     addEventListener("online", () => flush());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") flush();
-      else if (!standalone()) visit();
+      else { if (!standalone()) visit(); daily("active_day"); }   // back after midnight counts the new day
     });
   }
   setTimeout(flush, 3000);
