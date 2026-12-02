@@ -23,6 +23,7 @@ import { roundBtn } from "./ui.js";
 import { now } from "./clock.js";
 import * as firstday from "./firstday.js";
 import * as guide from "./guide.js";
+import * as acq from "./acq.js";
 
 export const due = () => { const s = store.get(); return account.shouldAsk() && !s.started && !(s.seen || {}).setup; };
 
@@ -40,6 +41,8 @@ export function openSetup(onDone) {
   if (!account.openLayer(onDone, "Getting started")) return;
   memo = { t: Date.now(), hs: 0, path: "new", acct: null, n: null };
   if (notify.needsInstall()) { memo.hs = 1; return account.slide(homeScreen); }
+  // Android and computers: an optional install card, only when the browser offers installing (alex 2026-12-02).
+  if (acq.canInstall() && acq.platform() !== "ios") { memo.hs = 2; return account.slide(installCard); }
   const s = store.get();
   if (Array.isArray(s.pillars)) return account.accountPart(accountHooks(), {});   // came back part way through
   account.slide(welcome);
@@ -56,6 +59,7 @@ const svg = (w, kids, sw = "2") => h("svg", { width: w, height: w, viewBox: "0 0
 const shareIcon = () => svg("18", [h("path", { d: "M12 3v12M8 7l4-4 4 4" }), h("path", { d: "M6 11H5v10h14V11h-1" })]);
 const plusIcon = () => svg("18", [h("rect", { x: "4", y: "4", width: "20", height: "20", rx: "4", transform: "translate(-2 -2)" }), h("path", { d: "M12 8.5v7M8.5 12h7" })]);
 function homeScreen() {
+  acq.instructionsViewed();
   const ios26 = typeof CSS !== "undefined" && CSS.supports && CSS.supports("anchor-name: --a");
   const row = (n, text, pic, sub) => h("div.hs-row", null,
     h("span.hs-n" + (n === 1 ? ".first" : ""), { "aria-hidden": "true" }, String(n)),
@@ -74,9 +78,26 @@ function homeScreen() {
   ], [], { cls: ".setup-hs" });
 }
 
+// ---------------- Install (Android and computers) ----------------
+// alex 2026-12-02, thread "Track installs and acquisition in analytics": unlike iPhone, it's optional. Install brings
+// up the browser's own install box; either answer, or Not now, carries on to Welcome in this tab.
+function installCard() {
+  acq.instructionsViewed();
+  const go = () => { const s = store.get(); if (Array.isArray(s.pillars)) return account.accountPart(accountHooks(), {}); account.slide(welcome); };
+  return account.shell([
+    h("img.hs-icon", { src: "icons/icon-512.png", alt: "", width: "72", height: "72" }),
+    h("h1.acct-title", null, "Add Daydeck to your Home Screen"),
+    h("p.acct-text", null, "It opens like an app, and your reminders arrive."),
+  ], [
+    h("button.btn-main", { onclick: async () => { memo.inst = await acq.install(); go(); } }, "Install"),
+    h("button.btn-quiet", { onclick: () => { memo.inst = "later"; go(); } }, "Not now"),
+  ], { cls: ".setup-hs" });
+}
+
 // ---------------- Welcome ----------------
 // Today's card, swaying and lit like on home, then the one line about what Daydeck is.
 function welcome() {
+  acq.onboardingStarted();
   const card = h("div.setup-card", null, homeCard(null, { state: "down" }));
   return account.shell([
     card,
@@ -197,6 +218,7 @@ function help() {
 // ---------------- The end ----------------
 function finish() {
   const s = store.get(); s.seen = s.seen || {}; s.seen.setup = 1; store.save();
+  acq.onboardingDone(memo.picked ? "new" : "returning");   // onboarding_completed, or _returning for a phone signing back in
   // Only reaches the service if they said yes to testing a moment ago: how setup went, as numbers and the app's own words.
   tester.log("setup", { hs: memo.hs, path: memo.path, acct: memo.acct || "none", n: memo.n, secs: Math.round((Date.now() - t0()) / 1000) });
   // A new deck: day one follows the time they finished (js/firstday.js). Tester log first_window (am / day / late).

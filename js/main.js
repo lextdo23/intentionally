@@ -41,6 +41,7 @@ import * as setup from "./setup.js";
 import * as when from "./when.js";
 import * as guide from "./guide.js";
 import * as firstday from "./firstday.js";
+import * as acq from "./acq.js";
 
 // Card with a friend (js/together.js): what home last showed for it, so a fresh look at the service redraws only on a change.
 // What home shows for it: the line, or the quiet row for people with no friends yet (which needs Friends loaded).
@@ -604,6 +605,9 @@ function whatsNew() {
 }
 { const st = store.get(); st.seen = st.seen || {}; if (!st.started && !st.seen.note) { st.seen.note = NEW_NOTE; store.save(); } }
 
+// Install and acquisition counts (js/acq.js): anonymous daily totals, no IDs. A phone that already had Daydeck before
+// counting began doesn't count its next Home Screen open as an install.
+{ const st = store.get(); acq.start({ hasDays: !!(st.started || (st.seen || {}).setup || Object.keys(st.days || {}).length) }); }
 render();
 notify.sync();
 tester.opened();
@@ -644,6 +648,9 @@ else if (askAccount) booted.then(() => setTimeout(() => account.openSignup(() =>
 else if (store.get().seen.note !== NEW_NOTE && !new URLSearchParams(location.search).has("tester")) booted.then(() => setTimeout(whatsNew, 300));
 // Nothing else to ask this open: the one-time "Turn on notifications?" card, if it's due (alex 2026-11-26).
 else if (!viaLink) booted.then(() => setTimeout(() => notifCard.whenFree(() => render()), 300));
+// A link with a campaign tag (…/?utm_source=…) in iPhone Safari: like an invite link below, the tag stays in the address
+// and the manifest goes, so the Home Screen copy opens with it and its first launch is credited (js/acq.js).
+if (notify.needsInstall() && new URLSearchParams(location.search).get("utm_source")) { const m = document.querySelector('link[rel="manifest"]'); if (m) m.remove(); }
 // A friend's invite link (…/?add=…): kept until there's an account, then it waits in Friends as their request.
 { const add = new URLSearchParams(location.search).get("add");
   if (add) {

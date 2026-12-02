@@ -6,6 +6,8 @@ import { accounts } from "./accounts.js";
 import { ping, pushable, vapid, b64u } from "./webpush.js";
 // Accounts live in accounts.js; Cloudflare needs their storage classes shared from here too.
 export { Accounts, Vault } from "./accounts.js";
+import { metrics } from "./metrics.js";
+export { Metrics } from "./metrics.js";
 
 const DAY = 86400000;
 // The addresses the app is served from. The old GitHub address stays allowed while people move to daydeck.day.
@@ -56,6 +58,7 @@ async function route(req, env) {
     if (pathname.startsWith("/t/")) return testers(req, env, pathname);
     if (pathname.startsWith("/l/")) return library(req, env, pathname);
     if (pathname.startsWith("/a/")) return accounts(req, env, pathname, reply);
+    if (pathname.startsWith("/m/")) return metrics(req, env, pathname, { reply, gate, sha });   // install and acquisition counts (metrics.js)
     return reply({ error: "not found" }, 404);
   }
 }
