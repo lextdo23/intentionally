@@ -1457,12 +1457,14 @@ body.has-pill:not([data-tab="today"]) #home *, .in-flow #home *, .in-settings #h
   opacity: 0; transform: translateY(4px) scale(.98); transition: opacity .2s ease, transform .25s var(--spring); }
 .ny-box.below { transform: translateY(-4px) scale(.98); }
 .ny-box.plain { padding-bottom: 12px; }
+.ny-box.grow { transform: scale(.2); transform-origin: calc(var(--ax) + 7px) -8px; transition: opacity .25s ease, transform .45s var(--spring); }
+.ny-box.grow.above { transform-origin: calc(var(--ax) + 7px) calc(100% + 8px); }
 .ny-layer.on .ny-box { opacity: 1; transform: none; }
 .ny-box::before { content: ""; position: absolute; left: var(--ax, 40px); width: 14px; height: 14px; background: var(--ink); transform: rotate(45deg); }
 .ny-box.above::before { bottom: -6px; }
 .ny-box.below::before { top: -6px; }
 .ny-more { display: block; min-height: 44px; padding: 0; background: none; color: #5a5750; font-size: 13px; font-weight: 600; text-align: left; }
-@media (prefers-reduced-motion: reduce) { .ny-box { transition: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ny-box, .ny-box.grow { transition: none; transform: none; } }
 /* Friends in common (alex 2026-11-25, option A): one quiet line under the name, up to three small faces. */
 .fr-common { display: flex; align-items: center; gap: 10px; min-height: 44px; text-align: left; font-size: 15px; color: var(--dim); }
 .fr-common:active { transform: none; opacity: .7; }

@@ -11,6 +11,8 @@ import { log } from "./tester.js";
 import * as levels from "./levels.js";
 import * as tips from "./tips.js";
 import * as crumbs from "./crumbs.js";
+import * as guide from "./guide.js";
+import { bubble, closeNotYet } from "./path.js";
 
 import { img, openViewer } from "./photos.js";
 import * as later from "./later.js";
@@ -47,6 +49,8 @@ function to(target, vel, done) {
 }
 // focus (from the morning notification, js/morning.js): { sec: "B" | "C" | "D" | "E", id (a help line), tab ("harder") }.
 export function openDays(fromEl, closed, focus) {
+  guide.done("days");
+  intro = focus ? null : introDay();
   onClosed = closed; origin = fromEl; back = 0; log("days_open"); helpsSeen = false; actsSeen = false; liftsSeen = false; sleepSeen = false; sleepSlid = false; sleepSel = null;
   if (focus && focus.sec === "E") liftsView = focus.tab === "harder" ? "harder" : "any";
   const el = root(); clearTimeout(spotT); el.classList.remove("spot", "spotting"); render();
@@ -56,7 +60,41 @@ export function openDays(fromEl, closed, focus) {
   if (target) sc.scrollTop = Math.max(0, target.getBoundingClientRect().top - sc.getBoundingClientRect().top - 140);
   draw(0); el.classList.add("open");
   document.body.classList.add("in-days");
-  to(1, 0, target ? () => spotlight(target) : null);
+  to(1, 0, target ? () => spotlight(target) : intro ? playIntro : null);
+}
+// Day one in Your days (alex 2026-12-02, thread "Finish tutorials for every feature", mockup
+// https://claude.ai/artifact/E6zyWwRsuJEso631rp9UYY): the very first time someone new opens it with one day noted,
+// that day's dot drops onto the week and rings twice, then a bubble grows out of it: "Day one. Give it a few weeks and
+// patterns start to show." No button; it goes after about 4 seconds or on any tap, and never shows again.
+// Reduce motion: the dot is just there and the bubble just appears.
+let intro = null, introT = 0;
+function introDay() {
+  const s = store.get();
+  if (!s.guide || (s.notes || {}).daysIntro) return null;
+  const noted = Object.keys(s.days).filter((k) => s.days[k].mood != null);
+  return noted.length === 1 ? noted[0] : null;
+}
+function playIntro() {
+  const k = intro; intro = null;
+  const s = store.get(); s.notes = s.notes || {}; s.notes.daysIntro = 1; store.save();
+  const dot = root().querySelector(`circle[data-k="${k}"]`);
+  if (!dot || !document.body.classList.contains("in-days")) return;
+  const rm = reduceMotion();
+  dot.style.opacity = "";
+  if (!rm) {
+    dot.style.transformBox = "fill-box"; dot.style.transformOrigin = "center";
+    dot.animate([{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: 0.6 }, { transform: "scale(1)" }], { duration: 600, delay: 100, easing: "ease-out", fill: "backwards" });
+    const ring = h("circle", { cx: dot.getAttribute("cx"), cy: dot.getAttribute("cy"), r: dot.getAttribute("r"), fill: "none", stroke: dot.getAttribute("fill"), "stroke-width": "2", "vector-effect": "non-scaling-stroke", "pointer-events": "none", style: { transformBox: "fill-box", transformOrigin: "center", opacity: "0" } });
+    dot.after(ring);
+    const a = ring.animate([{ transform: "scale(1)", opacity: 0.8 }, { transform: "scale(3.5)", opacity: 0 }], { duration: 700, delay: 700, iterations: 2, easing: "ease-out" });
+    a.finished.then(() => ring.remove(), () => ring.remove());
+  }
+  clearTimeout(introT);
+  introT = setTimeout(() => {
+    if (!document.body.classList.contains("in-days") || !dot.isConnected) return;
+    bubble(dot, "Day one.", " Give it a few weeks and patterns start to show.", null, null, { grow: true, ms: 4000 });
+    log("guide", { s: "days_why", a: "seen" });
+  }, rm ? 600 : 1600);
 }
 // The spotlight (alex 2026-11-28, picked over an outline or a glow): for about 2 seconds everything except the
 // answer dims, then the page comes back. No new colour and no glow. A touch ends it early.
@@ -81,6 +119,7 @@ function spotlight(target) {
 function closeDays(vel) {
   if (!document.body.classList.contains("in-days")) return;
   document.body.classList.remove("in-days");
+  clearTimeout(introT); closeNotYet();
   to(0, vel, () => { clearDraw(); root().classList.remove("open"); onClosed && onClosed(); });
 }
 // The left-edge swipe: the page follows your finger; let go past a third (or flick) and it goes back to Today.
@@ -153,7 +192,7 @@ function secMoods(s) {
     h("path", { d: area, fill: "url(#fl)" }),
     bridge && h("path", { d: bridge, fill: "none", stroke: "rgba(239,237,233,0.2)", "stroke-width": "2", "stroke-dasharray": "2 6", "stroke-linecap": "round" }),
     h("path", { d: runs.filter((r) => r.length > 1).map(smoothPath).join(" "), fill: "none", stroke: "url(#ln)", "stroke-width": n === 52 ? "2" : "2.5", "stroke-linecap": "round", "stroke-linejoin": "round" }),
-    dotR ? P.filter(Boolean).map((p) => h("circle", { cx: p[0].toFixed(1), cy: p[1], r: dotR, fill: MOOD_COL[p[2]], stroke: "#1d1e22", "stroke-width": "2" })) : null);
+    dotR ? P.map((p, i) => p && h("circle", { cx: p[0].toFixed(1), cy: p[1], r: dotR, fill: MOOD_COL[p[2]], stroke: "#1d1e22", "stroke-width": "2", "data-k": ser.pts[i].k, style: intro && ser.pts[i].k === intro && view === "week" && !back ? { opacity: "0" } : null })).filter(Boolean) : null);
   const chart = h("div.chart", null, svg);
   // tap a day on the line to open it
   if (view !== "year") ser.pts.forEach((p, i) => p.k && chart.append(h("button.hit", { "aria-label": `${dayTitle(p.k)}${p.m != null ? ", " + MOODS[p.m] : ""}`, style: { left: `${(X(i) - (R - L) / n / 2) / W * 100}%`, width: `${(R - L) / n / W * 100}%` }, onclick: () => openDay(p.k) })));
