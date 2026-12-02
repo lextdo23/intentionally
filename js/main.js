@@ -531,7 +531,10 @@ function render(moment) {
   if (ended) guide.done("end");
   if (c && photos.has(k)) guide.done("photo");   // a day that already has a photo
   const label = main.textContent.trim();
-  if (!ended && (label === "Start your day" || label === "Draw your card")) guide.light(main, "start");
+  // Your days (alex 2026-12-02, thread "Finish tutorials for every feature"): the first open after it opens at level 2
+  // (the morning after night one), the row breathes with the rest dimmed, until a tap. Not on the night it opened.
+  if (!ended && levels.isOpen("days") && guide.active("days") && Object.values(store.get().days).some((d) => d.mood != null)) guide.light(() => home.querySelector(".peek"), "days");
+  else if (!ended && (label === "Start your day" || label === "Draw your card")) guide.light(main, "start");
   else if (c && !did && !ended && frontF === null && guide.keptBefore()) guide.light(() => card && card.querySelector(".did"), "did");
   // The camera on the done card (alex 2026-12-01, thread "Add tutorial steps for new features"): as the done card
   // lands, it breathes and the rest dims until a tap.

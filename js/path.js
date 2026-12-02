@@ -90,20 +90,21 @@ export function notYet(el, id) {
 }
 // The small off-white bubble beside a button that can't be used right now (a level not reached, or Crumbs after the
 // day is ended). bold + rest are its words; more/onMore an optional link under them. Fades after 3.5s or on any tap.
-export function bubble(el, bold, rest, more, onMore) {
+// opts.grow: the bubble grows out of the thing it points at (Your days' first dot); opts.ms: how long it stays.
+export function bubble(el, bold, rest, more, onMore, opts = {}) {
   if (!el) return;
   closeNotYet(true);
   const r = el.getBoundingClientRect(), below = r.top + r.height / 2 < innerHeight / 2;
   const W = 236, edge = 20, left = Math.max(edge, Math.min(innerWidth - edge - W, r.left + r.width / 2 - 70));
   const link = more ? h("button.ny-more", { type: "button", onclick: (e) => { e.stopPropagation(); closeNotYet(); onMore(); } }, more) : null;
-  const box = h(`div.ny-box.${below ? "below" : "above"}${link ? "" : ".plain"}`, { role: "status" }, h("b", null, bold), rest, link);
+  const box = h(`div.ny-box.${below ? "below" : "above"}${link ? "" : ".plain"}${opts.grow ? ".grow" : ""}`, { role: "status" }, h("b", null, bold), rest, link);
   box.style.left = `${left}px`;
   box.style.setProperty("--ax", `${Math.round(r.left + r.width / 2 - left - 7)}px`);
   if (below) box.style.top = `${r.bottom + 12}px`; else box.style.bottom = `${innerHeight - r.top + 12}px`;
   nyLayer = h("div.ny-layer", { onclick: () => closeNotYet() }, box);
   document.body.append(nyLayer);
   requestAnimationFrame(() => nyLayer && nyLayer.classList.add("on"));
-  nyT = setTimeout(() => closeNotYet(), 3500);
+  nyT = setTimeout(() => closeNotYet(), opts.ms || 3500);
 }
 export function closeNotYet(now) {
   clearTimeout(nyT);
