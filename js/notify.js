@@ -165,7 +165,7 @@ async function keepCardPlan(s) {
   try {
     const d = s.days[dayKey(Date.now())] || {}, wk = weekToday(s, dayKey(Date.now())), at = cardTimes(s, Date.now(), true);
     const c = wk ? cardOf(wk.id) : d.card && d.card.id ? cardOf(d.card.id) : null;
-    await (await caches.open("nudge-plan")).put("card", new Response(JSON.stringify({ at, task: at.length && c ? c.text : "", done: wk ? wk.ticked : !!(d.card && d.card.done) })));
+    await (await caches.open("nudge-plan")).put("card", new Response(JSON.stringify({ at, task: at.length && c ? c.text : "", ph: !!(c && c.pillar !== "Food" && !d.ph), done: wk ? wk.ticked : !!(d.card && d.card.done) })));
     await (await caches.open("nudge-plan")).put("wind", new Response(JSON.stringify({ at: windTimes(s) })));
     await (await caches.open("nudge-plan")).put("recap", new Response(JSON.stringify({ at: recapTimes(s, Date.now(), true) })));
     await (await caches.open("nudge-plan")).put("dates", new Response(JSON.stringify({ at: dateTimes(s) })));

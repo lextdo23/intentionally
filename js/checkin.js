@@ -16,6 +16,44 @@ import * as deck from "./deck.js";
 import * as levels from "./levels.js";
 import * as crumbs from "./crumbs.js";
 import * as acq from "./acq.js";
+import * as photos from "./photos.js";
+import * as ideas from "./photo-ideas.js";
+import { openCamera } from "./camera.js";
+
+// A photo, caught at the end of the day (alex 2026-12-02: "users forget to add a photo"). Once today's card is done and
+// there's no photo yet, one quiet row on the first evening step, with the card's photo idea; it opens the phone's own
+// picker so a photo taken earlier counts. Never on Food cards, rest days or a card not done. Nothing is added to the
+// steps: it's skippable and Next works the same.
+let cueSeen = "";
+function photoCue(k) {
+  const d0 = store.get().days[k] || {}, c0 = d0.card && d0.card.done && !d0.rest && d0.card.id ? deck.card(d0.card.id) : null;
+  if (!c0 || c0.pillar === "Food" || (d0.ph && cueSeen !== k)) return null;
+  const row = h("button.photo-cue.rise", { type: "button" });
+  let fresh = !d0.ph;
+  const draw = () => {
+    const d = store.get().days[k] || {}, has = !!d.ph;
+    row.classList.toggle("has", has);
+    row.replaceChildren(
+      has ? h("span.pc-thumb", null, photos.img(k, "thumb")) : h("span.pc-ic", null, photos.camIcon()),
+      h("span.pc-tx", null, h("span.pc-a", null, has ? "Photo added" : "Add a photo from today?"), h("span.pc-b", null, has ? "It's in Your photos" : ideas.lineFor(c0.id))),
+      has ? h("span.pc-go", null, "Change") : h("span.pc-chev", { "aria-hidden": "true" }, "›"));
+    row.setAttribute("aria-label", has ? "Photo added. Change it" : "Add a photo from today");
+  };
+  row.addEventListener("click", () => {
+    log("photo_row", "tap");
+    openCamera(k, { pick: true, onSaved: () => {
+      log("photo_row", "saved"); fresh = false; draw();
+      if (!(store.get().ph || {}).noted) setTimeout(function wait(n = 0) {
+        const busy = document.body.classList.contains("in-flow") || document.querySelector(".sheet-host, .cam, .ph-viewer");
+        if (busy && n < 40) return setTimeout(() => wait(n + 1), 1500);
+        if (!busy) photos.firstNote();
+      }, 3400);
+    } });
+  });
+  draw();
+  if (fresh && cueSeen !== k) { cueSeen = k; log("photo_row", "seen"); }
+  return row;
+}
 
 // Starts a flow from somewhere else (the card draw from home): the sun stays, home steps back.
 export function begin(onDone) { finish = onDone; track = null; document.body.classList.add("in-flow"); }
@@ -214,7 +252,7 @@ export function evening(onDone) {
     show(step(
       [roundBtn("close", "Not now", () => close(false)), where(`End your day · 1 of ${N}`), spacer()],
       [replay, h("h1.q.rise", null, "How was today?"), h("div.rise", null, word), h("div.col.rise", { style: { gap: "8px" } }, range, h("div.ends", null, h("span", null, "Awful"), h("span", null, "Great")))],
-      [next, LIFELINE()]));
+      [photoCue(k), next, LIFELINE()]));
   };
   const two = () => {
     const m = toMood(st.v), b = band(m), s2 = store.get();
