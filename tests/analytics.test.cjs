@@ -65,6 +65,14 @@ const { checker, loadWorker, fakeSql } = require("./helpers.cjs");
   check(/iPhone<\/span><span class="an-track"><i style="width:83%"><\/i><\/span><b>83%/.test(html), "phones in use: 10 of 12 a day are iPhones");
   const and = A.analyticsHtml(rows, sig, { range: 14, platform: "android" }, t);
   check(/Website visits<\/span><div class="an-v"><b>0<\/b>/.test(and) && /Active phones, usual day<\/span><div class="an-v"><b>2<\/b>/.test(and), "picking Android leaves out iPhone counts");
+  // Counting that began today (alex 2026-12-02, "these numbers can't be right"): the days before are blank, never 0,
+  // nothing is compared with a stretch that wasn't counted, and the steps from a visit all cover the same days.
+  const fresh = [R(keys[13], "website_visit", "ios", 4), R(keys[13], "pwa_first_launch", "ios", 1)];
+  const early = A.analyticsHtml(fresh, { [keys[2]]: 3, [keys[13]]: 1, [prev[4]]: 2 }, { range: 14 }, t);
+  check(/Website visits<\/span><div class="an-v"><b>4<\/b><\/div>/.test(early) && /Counting began 2 Dec/.test(early), "visits counted only since today: no change chip, and it says when counting began");
+  check(/Active phones, usual day<\/span><div class="an-v"><b>–<\/b>/.test(early) && /Counting starts as phones update/.test(early) && !/class="an-cur big"/.test(early), "active phones not counted yet: a dash and a line saying so, never a flat 0");
+  check(/Made an account<\/span><span class="an-track"><i style="width:25%"><\/i><\/span><b>25% <small>1<\/small>/.test(early), "the steps count sign-ups only on days visits were counted");
+  check(/Sign-ups<\/span><div class="an-v"><b>4<\/b><span class="an-ch up">↑ 100%/.test(early), "sign-ups keep their whole history");
   check(A.analyticsHtml([], null, {}, t).includes("Nothing yet"), "an empty start says counts haven't begun");
   check(!A.analyticsHtml([R(keys[13], "website_visit", "ios", 5, "<img src=x>")], {}, {}, t).includes("<img src=x>"), "sources show as text, never page code");
   done();
