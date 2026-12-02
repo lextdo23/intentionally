@@ -540,6 +540,9 @@ function render(moment) {
   // lands, it breathes and the rest dims until a tap.
   else if (landed && did && !ended) guide.light(() => card && card.querySelector(".card-cam"), "photo", { wait: 1200 });
   else if (!ended && label === "End your day" && (hr >= 18 || hr < 4)) guide.light(main, "end");
+  // Going to sleep (alex 2026-12-02, thread "Finish tutorials for every feature"): the first time it's the main button,
+  // it breathes three times and stops by itself, with no dim, so nobody taps it before they're really going to bed.
+  else if (ended && label === "Going to sleep") guide.light(main, "sleep", { dim: false, breaths: 3 });
 }
 
 // A new photo (alex 2026-12-01): it turns onto the card, then a copy flies up into Your photos, which gives a little
