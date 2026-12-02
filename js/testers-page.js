@@ -46,7 +46,7 @@ function bars(rows, max, unit = "") {
   max = max || Math.max(1, ...rows.map((r) => r[1]));
   return `<div class="bars">${rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><span class="t"><i style="width:${Math.min(100, v / max * 100)}%"></i></span><span class="n">${v}${unit}</span></div>`).join("")}</div>`;
 }
-const GROUP = { "Do people choose when?": "cards", "Which cards are \"Not for me\"?": "cards", "Do dates and week cards get used?": "cards", "Which cards need a look?": "cards", "Card thumbs": "cards", "Cards people make": "cards", "Do card reminders help?": "cards",
+const GROUP = { "Do people choose when?": "cards", "Does giving the feeling back help?": "cards", "Which cards are \"Not for me\"?": "cards", "Do dates and week cards get used?": "cards", "Which cards need a look?": "cards", "Card thumbs": "cards", "Cards people make": "cards", "Do card reminders help?": "cards",
   "How did testers feel?": "checkins", "Do nudges bring people in?": "checkins", "Which morning lines get tapped?": "checkins", "Who has notifications on?": "checkins", "Which words do people use, and which never?": "checkins", "Dragging the sun and moon": "checkins", "Going to sleep": "checkins", "Do the patterns feel true?": "checkins", "Is the sleep chart read?": "checkins", "Do people share with their doctor?": "checkins", "Do people use Crumbs?": "checkins", "Do people read how activities felt?": "cards",
   "How does setup go?": "setup", "How does signing up go?": "setup", "How do people get around?": "setup", "Do people add friends?": "setup", "Do people share moments?": "setup", "Do people comment?": "setup", "Do friend notifications help?": "setup", "Which pillars and mindsets do people choose?": "setup", "How fast do people level up?": "setup", "Do people open their boxes?": "setup", "Which looks do people collect?": "setup", "Do people open their weekly wrapped?": "checkins", "Do weekly recap reminders help?": "checkins", "Do people take photos?": "cards", "Cards waiting for you": "library", "Reports waiting for you": "reports", "How the card library is used": "library" };
 // The Usage tab (alex 2026-11-26, js/testers-usage.js): its sections all sit on that tab.
@@ -65,6 +65,9 @@ const isArr = (x) => Array.isArray(x), arrOrNone = (x) => x == null || Array.isA
 // What each level opens (same ids as UNLOCKS in levels.js).
 const UNLOCK_NAMES = [["days", "Your days"], ["friends", "Friends"], ["recap", "Weekly recap"], ["library", "Cards"], ["own", "Own card"], ["months", "Month and Year"]];
 const SHAPE = {
+  // The feeling first (alex 2026-12-02, js/feeling.js): which screen tonight, dots in the hand, the echo, the kept card.
+  tonight_seen: (v) => v === "a1" || v === "a3", hand_dot: (v) => isInt(v, 1, 3), hand_dot_pick: isNum, echo_seen: isNum, kept_memory: isNum,
+  now_face: (v) => v === "skip" || isInt(v, 0, 4),
   card_tap_start: (v) => v === "am" || v === "draw",   // tapped the face-down card to start the morning (alex 2026-11-27)
   open: (v) => v == null || v === "nudge", close: (v) => isInt(v, 0, 14400),   // close: seconds the app was open (alex 2026-11-26)
   level: (v) => isInt(v, 1, 9999), levels_open: (v) => isInt(v, 1, 9999), unlock: (v) => UNLOCK_NAMES.some(([id]) => id === v), locked_tap: (v) => UNLOCK_NAMES.some(([id]) => id === v), unlock_act: (v) => isObj(v) && UNLOCK_NAMES.some(([id]) => id === v.id) && (v.open === 0 || v.open === 1), level_start: (v) => isInt(v, 1, 9999), level_reset: (v) => isInt(v, 1, 9999), box_seen: (v) => isInt(v, 1, 9999),
@@ -469,6 +472,18 @@ function drawAll(D) {
         (top.length ? `<div class="items">${top.slice(0, 25).map(([id, c, n]) => item(name(id), NFM.map((w, i) => c[i] ? `${w} ${c[i]}` : "").filter(Boolean).join(" · "), n > 1 ? `${n} people` : "1 person", true)).join("")}</div>` : "")
       : `<p class="sub">Nobody has said a card is not for them yet.</p>`,
       "a card that several people say doesn't fit their life, or that they can't do, is a split the pretend people may have missed: rewrite it or give it a label for About you. Lots of \"I already do this\" means the card is too easy for that mindset.");
+  }
+
+  // The feeling first (alex 2026-12-02): giving the feeling back, never a number.
+  {
+    const ts = by("tonight_seen"), hd = by("hand_dot"), hp = by("hand_dot_pick"), nf = by("now_face"), faced = nf.filter((e) => e.val !== "skip");
+    const FW = ["Hard", "Low", "Okay", "Good", "Great"];
+    html += sec("Does giving the feeling back help?", "Daydeck gives back how a card felt, in words, at the moments it can change something: a screen at the end of the evening (before and after, or \"it's happened before\" on other nights), a green dot on hand cards that lifted them last time, \"Calmer, like last time.\" as they pick a feeling, and last time's memory (or \"How are you right now?\") on the kept card. Only which screen, how many dots, card numbers and the face picked are sent.",
+      ts.length || hd.length || nf.length ? bars([["Saw before and after tonight", ts.filter((e) => e.val === "a1").length], ["Saw \"it's happened before\" tonight", ts.filter((e) => e.val === "a3").length], ["Hands with a green dot", hd.length], ["Kept a card with a green dot", hp.length], ["Saw the echo while picking a feeling", by("echo_seen").length], ["Saw last time's memory on the kept card", by("kept_memory").length], ["Tapped how they are right now", faced.length], ["Left how they are right now", nf.length - faced.length]]) +
+        (hd.length ? `<p class="note">A dotted card was kept in ${Math.round(100 * hp.length / hd.length)}% of hands that had one. By chance it would be about ${Math.round(100 * hd.reduce((a, e) => a + e.val, 0) / hd.length / 3)}%.</p>` : "") +
+        (faced.length ? `<p class="note">How they were right now:</p>` + bars(FW.map((w, i) => [w, faced.filter((e) => e.val === i).length]), Math.max(1, faced.length)) : "")
+      : `<p class="sub">Nothing given back yet.</p>`,
+      "dotted cards kept well above chance means the feeling pulls people back to what helped. If the face is mostly left, the evening's before and after leans on how rested they were instead.");
   }
 
   html += sec("Which cards need a look?", "How the daily card draw goes, and which cards people pass over, don't get to, or mark as needing work. Only card numbers are sent; the words come from the app's own list.",

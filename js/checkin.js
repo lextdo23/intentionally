@@ -15,6 +15,7 @@ import * as later from "./later.js";
 import * as deck from "./deck.js";
 import * as levels from "./levels.js";
 import * as crumbs from "./crumbs.js";
+import * as feeling from "./feeling.js";
 import * as acq from "./acq.js";
 import * as photos from "./photos.js";
 import * as ideas from "./photo-ideas.js";
@@ -324,7 +325,35 @@ export function evening(onDone) {
     const L = (s2.feel.last[b] = s2.feel.last[b] || {});
     st.feel.forEach((w) => { if (w !== "Not sure") L[w] = n; });
     if (!s2.started) s2.started = k;
-    store.save(); close(true);
+    store.save();
+    const t = feeling.tonight(k);   // the feeling, given back (js/feeling.js), on days the card was done
+    if (t) tonightStep(t); else close(true);
   };
   tint(); one();
+}
+
+// ---------------- Tonight: the feeling, given back ----------------
+// (alex 2026-12-02, mockups https://claude.ai/artifact/2eWf2bjrrjTH54UvUh9yeg) The last screen of End your day on days
+// the card was done. A1: how they woke, how the card left them, how the day ended. A3: today beside the last two times
+// this card lifted them. Feeling words only, never numbers. Goodnight goes home.
+function tonightStep(t) {
+  at("tonight");
+  const k = t.k, c = deck.card(t.id) || {};
+  const pic = (day, cls) => photos.has(day)
+    ? h(`div.${cls}`, null, photos.img(day, cls === "tn-card" ? "full" : "thumb"))
+    : h(`div.${cls}.face`, null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[c.pillar] || "#a9a59d" } }), c.pillar || ""), h("span.tn-task", null, c.text || ""));
+  let body;
+  if (t.v === "a3") {
+    const head = t.same ? h("h1.tn-big", null, h("span", { style: { color: feeling.KIND_COL.lift } }, feeling.short(t.word)), " again.") : h("h1.tn-big", null, "It lifted you ", h("span", { style: { color: feeling.KIND_COL.lift } }, "again"), ".");
+    const mini = (x, today) => h(`div.tn-mini${today ? ".today" : ""}`, null, pic(x.k, "tn-pic"), h("b", null, feeling.short(x.word)), h("span", null, today ? "Today" : later.shortDate(x.k)));
+    body = [h("div.rise", null, head), h("p.sub.tn-sub.rise", null, "Like the last times you did it."),
+      h("div.tn-trio.rise", null, ...t.past.map((x) => mini(x)), mini({ k, word: t.word }, true))];
+  } else {
+    body = [h("div.rise.tn-top", null, pic(k, "tn-card"), photos.has(k) ? h("div.tn-stamp", null, h("span.ctag", null, h("i", { style: { background: deck.PILLAR_COL[c.pillar] || "#a9a59d" } }), c.pillar || ""), h("b", null, c.text || "")) : null),
+      h("div.tn-rows.rise", null, ...t.rows.map((r) => h("div.tn-row", null, h("span", null, r.label), h("b", { style: { color: r.col } }, r.word)))),
+      t.gentle ? h("p.sub.tn-sub.rise", null, "You did it anyway.") : null];
+  }
+  feeling.seen(t);
+  log("tonight_seen", t.v);
+  show(step([spacer(), where("End your day"), spacer()], body.filter(Boolean), [mainBtn("Goodnight", true, () => close(true)), LIFELINE()]));
 }
