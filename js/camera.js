@@ -14,7 +14,9 @@ const FLIP = [["path", { d: "M4 9a8 8 0 0 1 14.3-3.3L20 7.5M20 4v3.5h-3.5" }], [
 const TXT = [["path", { d: "M5 6h14M12 6v13M9 19h6" }]];
 const LIB = [["rect", { x: "4", y: "4", width: "16", height: "16", rx: "3" }], ["circle", { cx: "9", cy: "9.5", r: "1.6" }], ["path", { d: "M20 15l-4.5-4.5L6 20" }]];
 
-export function openCamera(k, { onSaved, onClosed } = {}) {
+// pick: open the phone's own photo picker straight away instead of the camera (End your day's photo row, alex
+// 2026-12-02), so someone can choose a photo they took earlier. The shutter still starts the camera.
+export function openCamera(k, { onSaved, onClosed, pick } = {}) {
   const st = store.get(); st.ph = st.ph || {};
   let wordsOn = st.ph.words !== 0, facing = "environment", stream = null, shot = null, src = "cam";
   const host = h("div.cam", { role: "dialog", "aria-modal": "true", "aria-label": "Take a photo" });
@@ -76,6 +78,7 @@ export function openCamera(k, { onSaved, onClosed } = {}) {
     use.focus({ preventScroll: true });
   }
   function take() {
+    if (!stream && !shot) return void start();   // opened on the picker: the first tap wakes the camera
     if (!stream || !video.videoWidth) return;
     src = "cam";
     show(photos.toCard(video, video.videoWidth, video.videoHeight, { mirror: facing === "user" }));
@@ -103,7 +106,7 @@ export function openCamera(k, { onSaved, onClosed } = {}) {
     onClosed = null; close();
     onSaved && onSaved();
   }
-  start();
+  if (pick) file.click(); else start();
 }
 // A photo from the phone, turned the right way up.
 export async function loadPhoto(f) {

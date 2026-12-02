@@ -60,7 +60,7 @@ async function show() {
   }
   if (p && (p.at || []).some((x) => Math.abs(x - t) < 20 * 60e3) && p.task) {
     if (p.done) return; // done since this was planned: stay quiet
-    await self.registration.showNotification("Today's card", { body: p.task, icon: "icons/icon-192.png", tag: "daydeck-card" });
+    await self.registration.showNotification("Today's card", { body: p.ph ? `${p.task} A photo of it is nice to have.` : p.task, icon: "icons/icon-192.png", tag: "daydeck-card" });
     return note([t, "sent", "card"]);
   }
   // The wind-down nudge kept from the weekly wrapped: 20 minutes before the usual lights out.

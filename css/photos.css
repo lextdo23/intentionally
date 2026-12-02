@@ -1,5 +1,17 @@
 /* Photos of your daily card (alex 2026-11-18): the camera inside a big card, Your photos, one photo full screen. */
 
+/* ---------- End your day: the quiet photo row on step 1 (alex 2026-12-02, js/checkin.js photoCue) ---------- */
+.photo-cue { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; margin-bottom: 12px; padding: 12px; border-radius: 16px; background: var(--fill2); color: var(--ink); text-align: left; transition: transform .15s var(--ease), background .15s; }
+.photo-cue:active { transform: scale(.98); background: var(--fill); }
+.photo-cue .pc-ic { width: 44px; height: 44px; border-radius: 22px; flex: none; background: rgba(239, 237, 233, .12); display: flex; align-items: center; justify-content: center; }
+.photo-cue .pc-thumb { width: 44px; height: 44px; border-radius: 10px; flex: none; overflow: hidden; background: var(--fill); }
+.photo-cue .pc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-cue .pc-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.photo-cue .pc-a { font-size: 17px; }
+.photo-cue .pc-b { font-size: 13px; color: var(--dim); }
+.photo-cue .pc-chev { font-size: 20px; color: var(--faint); padding-right: 6px; }
+.photo-cue .pc-go { font-size: 15px; color: var(--dim); padding: 0 6px; }
+
 /* ---------- Home: the photos button, the camera on the card, "Add a photo", the photo on the back ---------- */
 .home-card .foot-right { display: flex; align-items: center; gap: 6px; }
 .home-card .card-cam { position: relative; width: 24px; height: 24px; border-radius: 12px; background: rgba(239, 237, 233, .14); color: var(--ink); display: flex; align-items: center; justify-content: center; padding: 0; overflow: hidden; }
