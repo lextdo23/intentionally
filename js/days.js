@@ -1,10 +1,10 @@
 // Your days: one scrolling page. Your moods, Mood and sleep, Mood and what you did, What seems to help you.
 // Slides in from the right like iPhone Settings; "‹ Today" or a swipe in from the left edge goes back.
-import { h, MOODS, CHART_COL as MOOD_COL, moodWord, dayKey, addDays, dayTitle, clock12, hoursWords, sleepMins, smoothPath, reduceMotion, LIFELINE, keyDate, MONTH } from "./util.js";
+import { h, mostPicked, MOODS, CHART_COL as MOOD_COL, moodWord, dayKey, addDays, dayTitle, clock12, hoursWords, sleepMins, smoothPath, reduceMotion, LIFELINE, keyDate, MONTH } from "./util.js";
 import { weeksSection } from "./wrapped.js";
 import { doctorButton } from "./doctor.js";
 import * as store from "./store.js";
-import { moodSeries, mostlyWord, oldestBack, sleepPattern, sleepHours, inSleepBand, helps, goodCount, moodActivities, lifts, whenWords, KIND_WORD, FELT_KIND } from "./stats.js";
+import { MONTH_NAME, moodSeries, mostlyWord, oldestBack, sleepPattern, sleepHours, inSleepBand, helps, goodCount, moodActivities, lifts, whenWords, KIND_WORD, FELT_KIND } from "./stats.js";
 import { RESTED } from "./words.js";
 import { openSheet, roundBtn, spring } from "./ui.js";
 import { log } from "./tester.js";
@@ -114,9 +114,11 @@ const redraw = () => { const sc = root().querySelector(".scroll"), y = sc ? sc.s
 // A: the mood line, Week / Month / Year
 function secMoods(s) {
   // Week, Month and Year are always there (alex 2026-11-23; they used to open at a level).
-  const ser = moodSeries(s.days, view, back), have = ser.pts.filter((p) => p.m != null);
   const seg = h("div.seg", { role: "tablist" }, [["week", "Week"], ["month", "Month"], ["year", "Year"]].map(([v, l]) =>
-    h("button", { role: "tab", "aria-selected": String(view === v), onclick: () => { view = v; back = 0; redraw(); log("days_view", v); } }, l)));
+    h("button", { role: "tab", "aria-selected": String(view === v), onclick: () => { view = v; back = 0; glideAt = null; redraw(); log("days_view", v); } }, l)));
+  // Month glides freely over the days (alex 2026-12-02), once there's a mood to show.
+  if (view === "month" && Object.values(s.days).some((d) => d.mood != null)) return glideCard(s, seg);
+  const ser = moodSeries(s.days, view, back), have = ser.pts.filter((p) => p.m != null);
   // The real dates: "9 – 15 Nov", "November", "2026". Arrows step back to earlier ones and forward again.
   // An arrow with nowhere to go is hidden by CSS (.period .round:disabled). Never set visibility: visible on it here:
   // that beats the page being hidden, so the arrow stayed floating over home after leaving Your days (2026-11-23).
@@ -159,6 +161,82 @@ function secMoods(s) {
     h("span.lab", { style: { position: "absolute", top: "0", left: `${(t.i + 0.5) / n * 100}%`, transform: "translateX(-50%)", fontSize: "11px", color: "#a9a59d", whiteSpace: "nowrap" } }, t.l)));
   out.append(h("div.chart-wide", null, chart, ticks), prevLine || "");   // no last week: nothing (it used to print "null")
   return out;
+}
+
+// Month: the chart glides freely over the days, always 31 days across, and stays wherever you let go (alex 2026-12-02,
+// mockup https://claude.ai/artifact/TJ8YCsiQ6rYHAbPfXQumkt). Early in a month you still see the end of the last one.
+// Tap the date to snap the month in the middle into view; the arrows jump a month. It stops at the first day noted
+// (or 31 days back when there are fewer) and at today. Week and Year keep their arrows.
+const GLIDE_WIN = 31;
+let glideAt = null, glided = false;   // glideAt: the day at the left edge (null = ending today)
+function glideCard(s, seg) {
+  const today = dayKey(), noted = Object.keys(s.days).filter((k) => s.days[k].mood != null && k <= today).sort();
+  const start = addDays(today, -(GLIDE_WIN - 1)), first = noted.length && noted[0] < start ? noted[0] : start;
+  const ks = []; for (let k = first; k <= today; k = addDays(k, 1)) ks.push(k);
+  const n = ks.length, W = 334, L = 40, PW = (W - L) / GLIDE_WIN, X = (i) => (i + 0.5) * PW, Y = (m) => 150 - m * 22.7, last = n - GLIDE_WIN;
+  const mood = (i) => (s.days[ks[i]] || {}).mood;
+  const P = ks.map((k, i) => (mood(i) == null ? null : [X(i), Y(mood(i)), mood(i)]));
+  const runs = []; let cur = []; P.forEach((p) => { if (p) cur.push(p); else { if (cur.length) runs.push(cur); cur = []; } }); if (cur.length) runs.push(cur);
+  const area = runs.filter((r) => r.length > 1).map((r) => `${smoothPath(r)} L ${r[r.length - 1][0].toFixed(1)} 164 L ${r[0][0].toFixed(1)} 164 Z`).join(" ");
+  let bridge = ""; for (let i = 1; i < P.length - 1; i++) if (!P[i] && P[i - 1] && P[i + 1]) bridge += `M ${P[i - 1][0].toFixed(1)} ${P[i - 1][1]} L ${P[i + 1][0].toFixed(1)} ${P[i + 1][1]} `;
+  const dom = (k) => Number(k.slice(8)), gm = (k) => Number(k.slice(5, 7)) - 1;
+  const TW = n * PW;
+  const svg = h("svg", { viewBox: `0 0 ${TW.toFixed(1)} 176`, "aria-hidden": "true", style: { width: "100%" } },
+    h("defs", null,
+      h("linearGradient", { id: "ln", x1: "0", y1: "14", x2: "0", y2: "150", gradientUnits: "userSpaceOnUse" }, h("stop", { offset: "0", "stop-color": "#56b56c" }), h("stop", { offset: "0.5", "stop-color": "#bdae8e" }), h("stop", { offset: "1", "stop-color": "#4a4fa8" })),
+      h("linearGradient", { id: "fl", x1: "0", y1: "14", x2: "0", y2: "164", gradientUnits: "userSpaceOnUse" }, h("stop", { offset: "0", "stop-color": "#7ab57a", "stop-opacity": "0.32" }), h("stop", { offset: "0.55", "stop-color": "#bdae8e", "stop-opacity": "0.12" }), h("stop", { offset: "1", "stop-color": "#4a4fa8", "stop-opacity": "0" }))),
+    h("line", { x1: 0, y1: Y(3), x2: TW, y2: Y(3), stroke: "rgba(239,237,233,0.08)", "stroke-dasharray": "3 5" }),
+    ks.map((k, i) => dom(k) === 1 && i ? h("line", { x1: (i * PW).toFixed(1), y1: 10, x2: (i * PW).toFixed(1), y2: 156, stroke: "rgba(239,237,233,0.12)" }) : null),
+    area && h("path", { d: area, fill: "url(#fl)" }),
+    bridge && h("path", { d: bridge, fill: "none", stroke: "rgba(239,237,233,0.2)", "stroke-width": "2", "stroke-dasharray": "2 6", "stroke-linecap": "round" }),
+    h("path", { d: runs.filter((r) => r.length > 1).map(smoothPath).join(" "), fill: "none", stroke: "url(#ln)", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+    P.filter(Boolean).map((p) => h("circle", { cx: p[0].toFixed(1), cy: p[1], r: 3.5, fill: MOOD_COL[p[2]], stroke: "#1d1e22", "stroke-width": "2" })),
+    ks.map((k, i) => { const d = dom(k); return d === 1 ? h("text", { x: (i * PW + 4).toFixed(1), y: 171, fill: "#efede9", "font-size": "11" }, MONTH[gm(k)]) : d % 7 === 1 && d < 28 ? h("text", { x: X(i).toFixed(1), y: 171, "text-anchor": "middle", fill: "#a9a59d", "font-size": "11" }, String(d)) : null; }));
+  const axis = h("svg", { viewBox: `0 0 ${L} 176`, "aria-hidden": "true", style: { width: `${L / W * 100}%`, flex: "none", overflow: "visible" } },
+    h("text", { x: "0", y: "18", fill: "#a9a59d", "font-size": "11" }, "Great"), h("text", { x: "0", y: Y(3) + 4, fill: "#a9a59d", "font-size": "11" }, "Okay"), h("text", { x: "0", y: "152", fill: "#a9a59d", "font-size": "11" }, "Awful"));
+  const inner = h("div.glide-in", { style: { width: `${n / GLIDE_WIN * 100}%` } }, svg,
+    ks.map((k, i) => h("button.hit", { "aria-label": `${dayTitle(k)}${mood(i) != null ? ", " + MOODS[mood(i)] : ""}`, style: { left: `${i / n * 100}%`, width: `${100 / n}%` }, onclick: () => openDay(k) })));
+  const sc = h("div.glide", null, inner);
+  const per = () => sc.scrollWidth / n, maxL = () => sc.scrollWidth - sc.clientWidth;
+  const clampA = (a) => Math.max(0, Math.min(last, a));
+  const starts = ks.map((k, i) => (dom(k) === 1 || i === 0 ? i : -1)).filter((i) => i >= 0);
+  const monthAt = (i) => { const ym = ks[i].slice(0, 7); return [ks.findIndex((k) => k.startsWith(ym)), ks.map((k) => k.startsWith(ym)).lastIndexOf(true)]; };
+  const nameOf = (i) => { const k = ks[i], y = Number(k.slice(0, 4)); return MONTH_NAME[gm(k)] + (y !== Number(today.slice(0, 4)) ? " " + y : ""); };
+  const title = h("button.glide-title", { "aria-live": "polite", "aria-label": "Fit the month on screen", onclick: () => snap() }), head = h("p.headline"), prev = arrowBtn("‹", "Earlier month", () => jump(-1)), next = arrowBtn("›", "Later month", () => jump(1));
+  function arrowBtn(t, label, fn) { return h("button.round", { "aria-label": label, onclick: fn }, t); }
+  function fitMonth(a) {   // the month the date should name: the one that sits at the left edge, or this month once you're at today
+    const [ms] = monthAt(a + 15);
+    if (Math.abs(a - ms) < 3) return ms;
+    if (a === last) { const [ts] = monthAt(n - 1); if (ts > a) return ts; }
+    return -1;
+  }
+  function update(a) {
+    const f = fitMonth(a), b = a + GLIDE_WIN - 1, [ms, me] = f >= 0 ? monthAt(f) : [a, b], ms2 = Math.max(ms, 0), sl = [];
+    for (let i = ms2; i <= Math.min(me, n - 1); i++) if (mood(i) != null) sl.push(mood(i));
+    const A = keyDate(ks[a]), B = keyDate(ks[Math.min(b, n - 1)]), yr = B.getFullYear() !== new Date().getFullYear() ? ` ${B.getFullYear()}` : "";
+    title.textContent = f >= 0 ? nameOf(f) : `${A.getDate()} ${MONTH[A.getMonth()]} – ${B.getDate()} ${MONTH[B.getMonth()]}${yr}`;
+    const top = sl.length ? mostPicked(sl) : null, when = f < 0 ? "in what you can see" : me === n - 1 && ks[me].slice(0, 7) === today.slice(0, 7) ? "this month" : `in ${MONTH_NAME[gm(ks[ms])]}`;
+    head.replaceChildren(...(top != null ? ["Mostly ", coloured(top), ` ${when}.`] : [`Nothing noted ${f < 0 ? "here" : when}.`]));
+    prev.disabled = a <= 0; next.disabled = a >= last;
+  }
+  const idx = () => clampA(Math.round(sc.scrollLeft / per()));
+  const go = (left) => sc.scrollTo({ left: Math.max(0, Math.min(maxL(), left)), behavior: reduceMotion() ? "auto" : "smooth" });
+  function snap() {
+    const a = idx(), f = fitMonth(a), [ms, me] = monthAt(f >= 0 ? f : a + 15);
+    go(me === n - 1 && ks[me].slice(0, 7) === today.slice(0, 7) ? maxL() : (ms - (GLIDE_WIN - Math.min(GLIDE_WIN, me - ms + 1)) / 2) * per());
+    log("days_snap", "date");
+  }
+  function jump(d) {
+    const a = idx(), to = d < 0 ? starts.filter((i) => i < a - 2).pop() : starts.find((i) => i > a + 2);
+    go(to == null ? (d < 0 ? 0 : maxL()) : to * per()); log("days_snap", d < 0 ? "back" : "forward");
+  }
+  sc.addEventListener("scroll", () => { const a = idx(); update(a); glideAt = a >= last ? null : ks[a]; if (!glided) { glided = true; log("days_glide"); } }, { passive: true });
+  const a0 = glideAt && ks.includes(glideAt) ? clampA(ks.indexOf(glideAt)) : last;
+  update(a0);
+  requestAnimationFrame(() => { sc.scrollLeft = a0 >= last ? 1e6 : a0 * per(); });
+  return h("div.card.moods", null, h("h3", null, "Your moods"), seg,
+    h("div.col", { style: { gap: "4px" } }, h("div.period", null, prev, title, next), head),
+    h("div.chart-wide", null, h("div.glide-row", null, axis, sc)));
 }
 
 // B: mood and sleep (alex 2026-11-22). One column per night: taller = more sleep, colour = how the next day felt.

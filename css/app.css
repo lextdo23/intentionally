@@ -198,6 +198,14 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart .lab { position: absolute; font-size: 11px; color: var(--dim); white-space: nowrap; line-height: 16px; }
 .hit { position: absolute; top: 0; bottom: 0; }
+/* Month glides (alex 2026-12-02): the axis stays, the days slide past it. */
+.glide-row { display: flex; align-items: flex-start; padding: 0 8px; }
+.glide { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.glide::-webkit-scrollbar { display: none; }
+.glide-in { position: relative; }
+.glide-in svg { display: block; height: auto; }
+.glide-title { min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 17px; font-weight: 600; color: var(--ink); }
+.glide-title:active { background: var(--fill); }
 /* Mood and activities, What lifts you (alex 2026-11-22): words lead, no keys; one meaning per colour */
 .acts, .lifts { gap: 16px; }
 .acts .lead b, .lifts .lead b { font-weight: 600; }
