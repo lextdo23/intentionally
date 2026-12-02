@@ -327,6 +327,10 @@ export function evening(onDone) {
       [roundBtn("back", "Back", two), where(`End your day · 3 of ${N}`), spacer()],
       [h("h1.q.rise", null, "Anything else go well today?"), h("div.rise", null, ownArea(k, make))],
       [mainBtn("Done", true, save), LIFELINE()]));
+    // Making your own card (alex 2026-12-02, thread "Finish tutorials for every feature"): the first night it's here,
+    // after a pause, "Make my own card" breathes with the rest dimmed. Done or any tap clears it; it's never a must.
+    // It opens about day 9, so this light isn't held to the first week. Not on the card's own step, where they're answering.
+    if (!(store.get().days[k] || {}).made) guide.light(() => document.querySelector(".own-btn"), "own", { where: "flow", late: true });
   };
   const save = () => {
     const s2 = store.get(), d = store.day(k), m = toMood(st.v), b = band(m), n = dayNum(k);

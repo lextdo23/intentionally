@@ -12,23 +12,30 @@ const ALL = { start: 1, flip: 1, keep: 1, kept: 1, when: 1, did: 1, photo: 1, en
   const server = await serve(), { check, done } = checker();
   const b = await chromium.launch();
   const errors = [];
-  async function phone({ guide = ALL, motion = "reduce" } = {}) {
+  async function phone({ guide = ALL, motion = "reduce", own = false } = {}) {
     const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, serviceWorkers: "block", reducedMotion: motion, timezoneId: "Australia/Sydney" });
     await ctx.addInitScript(() => { localStorage.setItem("daydeck-account", JSON.stringify({ skip: 1 })); });
     await ctx.route("https://intentionally-push.lextdo.workers.dev/**", (r) => r.abort());
     const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(e.message));
-    await p.clock.install({ time: new Date("2026-12-02T20:30:00+11:00") });
+    await p.clock.install({ time: new Date(own ? "2026-12-10T20:30:00+11:00" : "2026-12-02T20:30:00+11:00") });
     await p.goto(server.url);
-    await p.evaluate(async ({ pillars, guide }) => {
+    await p.evaluate(async ({ pillars, guide, own }) => {
       const store = await import("./js/store.js"), dev = await import("./js/dev.js");
       const s = store.get(); s.pillars = pillars; s.started = "2026-12-02";
       s.seen = { ...(s.seen || {}), note: "sleep", testInvite: 1, crumbsOffer: 1, notifCard: 1, setup: 1, addFriend: 1, palRow: 9, photoNote: 1 };
       s.notes = { crumbsOffer: 1, sleepHint: 1 };
       if (guide) s.guide = { at: "2026-12-02", ...guide }; else delete s.guide;
       store.save();
+      if (own) {   // about day 9: Make your own card is open, today's card already done and answered on home
+        for (let i = 2; i <= 9; i++) dev.typedDay(`2026-12-0${i}`, "good");
+        dev.morningFor("2026-12-10", 2); dev.cardDoneFor("2026-12-10");
+        const d = store.day("2026-12-10"); delete d.dev; store.save();
+        dev.setLevel(6); const m = store.get().levels; m.tips = { days: 1, own: 1, library: 1, recap: 1, friends: 1 }; store.save();
+        return;
+      }
       dev.morningFor("2026-12-02", 2); dev.drawFor("2026-12-02");
       const d = store.day("2026-12-02"); delete d.dev; store.save();
-    }, { pillars, guide });
+    }, { pillars, guide, own });
     await p.reload(); await p.clock.runFor(4000); await p.waitForTimeout(500); await p.clock.runFor(1000);
     await p.getByRole("button", { name: "End your day" }).first().click(); await p.waitForTimeout(300); await p.clock.runFor(300);
     return { p, ctx };
@@ -100,6 +107,19 @@ const ALL = { start: 1, flip: 1, keep: 1, kept: 1, when: 1, did: 1, photo: 1, en
     check(!(await light(p)), "no Done light");
     await btn(p, "Done"); await p.waitForTimeout(300); await p.clock.runFor(1500);
     check(!(await bub(p)), "no bubble");
+    await ctx.close(); }
+
+  // 4. Making your own card, about day 9 (past the first week): "Make my own card" lights once, with the dim.
+  { const { p, ctx } = await phone({ own: true, guide: { ...ALL, felt: 1, slide: 1, tonight: 1 } });
+    await slide(p, 0.7); await btn(p, "Next"); await at(p, "2 of 3");
+    await p.evaluate(() => [...document.querySelectorAll(".pill[data-w]")].find((e) => e.offsetParent).click());
+    await btn(p, "Next"); await at(p, "3 of 3");
+    await p.clock.runFor(1700);
+    const l = await p.evaluate(() => { const g = document.querySelector(".guide:not(.out)"), e = document.querySelector(".own-btn"); if (!g || !e) return null;
+      const a = g.getBoundingClientRect(), r = e.getBoundingClientRect(); return { dim: !!g.querySelector(".guide-dim"), on: Math.abs(a.top + a.height / 2 - r.top - r.height / 2) < 4 }; });
+    check(l && l.on && l.dim, "on day 9, Make my own card breathes with the rest dimmed");
+    await p.mouse.click(215, 200); await p.clock.runFor(400);
+    check(!(await light(p)) && (await st(p)).own === 1, "a tap elsewhere clears it, for good");
     await ctx.close(); }
 
   check(!errors.length, "no page errors: " + errors.join(" | "));
