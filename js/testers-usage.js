@@ -14,12 +14,12 @@ export const SAME_VISIT = 60e3;
 // Which part of the app a log comes from, in words alex uses.
 export function area(n) {
   if (/^am_/.test(n)) return "Morning check-in";
-  if (/^pm_/.test(n) || n === "still_minute" || n === "tonight_seen") return "Evening check-in";
+  if (/^pm_/.test(n) || n === "still_minute" || n === "tonight_seen" || n === "helped") return "Evening check-in";
   if (/^when_/.test(n)) return "Settings";
   if (n === "own_word" || n === "show_more") return "A check-in";
   if (/^sleep_(button|sound|len|pause|cancel|prefill)$/.test(n)) return "Going to sleep";
   if (/^(sleep_|days_|day_tap|acts_|lifts_|helps_|help_hide|arrange|doctor_)/.test(n)) return "Your days";
-  if (/^(card_|nfm_|rest_ask|plan_|week_|stack_|pal_offer|pal_keep|pal_done|pal_line|invite_card|hand_dot|echo_seen|kept_memory|now_face)/.test(n)) return "Today's card";
+  if (/^(card_|nfm_|rest_ask|plan_|week_|stack_|pal_offer|pal_keep|pal_done|pal_line|invite_card|hand_dot|echo_seen|kept_memory|now_face|rough_)/.test(n)) return "Today's card";
   if (/^(pick_|repick)/.test(n)) return "Pillars";
   if (/^(box_|look_)/.test(n)) return "Boxes and looks";
   if (/^(lib_|own_|extra_use)/.test(n)) return "Cards and own cards";

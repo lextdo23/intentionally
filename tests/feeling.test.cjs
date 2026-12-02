@@ -92,6 +92,69 @@ const { serve, checker } = require("./helpers.cjs");
     });
   });
   check(shown === "a3", "End your day ends on \"Calmer again.\" (got " + shown + ")");
+
+  // Days the card wasn't done (alex 2026-12-02): N2 / N3 taking turns on low evenings, N7 on good ones, M1, M3.
+  const q = await p.evaluate(async () => {
+    const store = await import("./js/store.js"), f = await import("./js/feeling.js"), util = await import("./js/util.js");
+    const s = store.get(), k = util.dayKey(), ago = (n) => util.addDays(k, -n), o = {};
+    const lift = (id) => ({ id, hands: [[id]], done: true, felt: ["Calmer"] });
+    s.days = {}; s.tonight = undefined;
+    // Low tonight, nothing before: no screen.
+    s.days[k] = { mood: 2, feel: ["flat"] }; o.none = f.night(k) === null;
+    // An earlier low day followed by an okay one: N2, in words.
+    s.days[ago(10)] = { mood: 1, feel: ["tired"] }; s.days[ago(9)] = { mood: 3 };
+    s.days[ago(20)] = { mood: 2, feel: ["flat"] }; s.days[ago(19)] = { mood: 4 };
+    let t = f.night(k);
+    o.n2 = t && t.v === "n2" && t.pk === ago(20) && t.word === "flat" && t.next === "good";
+    // A low day followed by another low day doesn't count.
+    s.days[ago(19)].mood = 2; t = f.night(k); o.n2true = t && t.pk === ago(10) && t.next === "okay";
+    s.days[ago(19)].mood = 4;
+    // Words from a good day go under it.
+    s.days[ago(5)] = { mood: 5, helped: ["Got outside"] }; o.good = f.night(k).good.words[0] === "Got outside";
+    // A card that lifted them on a low day: both true, so they take turns.
+    s.days[ago(15)] = { mood: 1, card: lift(122) };
+    t = f.night(k); o.first = t.v === "n2"; f.seen(t);
+    o.sameNight = f.night(k).v === "n2";
+    s.tonight.k = ago(1); t = f.night(k); o.turn = t.v === "n3" && t.id === 122 && t.mood === "rough"; f.seen(t);
+    s.tonight.k = ago(1); o.back = f.night(k).v === "n2";
+    // A done card's own screen still wins; okay evenings get nothing.
+    s.days[k] = { mood: 2, card: lift(122) }; o.doneWins = (f.night(k) || {}).v === "a1";
+    s.days[k] = { mood: 3 }; o.okay = f.night(k) === null;
+    // Good evening: ask, at most twice a week.
+    s.tonight = undefined; s.days[k] = { mood: 4 }; t = f.night(k); o.n7 = t && t.v === "n7";
+    s.days[ago(2)] = { mood: 4, hAsk: 1 }; o.once = (f.night(k) || {}).v === "n7";
+    s.days[ago(4)] = { mood: 4, hAsk: 1 }; o.twice = f.night(k) === null;
+    s.days[ago(4)].hAsk = 0;
+    f.helped(k, ["Saw or spoke to someone"]); o.saved = store.day(k).helped[0] === "Saw or spoke to someone";
+    f.helped(k, []); o.cleared = !store.day(k).helped;
+    // M1, only when true.
+    s.days = {};
+    o.m1none = f.nightLine(0, k) === null && !f.canNightLine(k);
+    s.days[ago(1)] = { mood: 3, sleep: { rested: 1 } }; s.days[ago(3)] = { mood: 4, sleep: { rested: 0 } }; s.days[ago(5)] = { mood: 1, sleep: { rested: 1 } };
+    let m = f.nightLine(1, k); o.m1rough = m && m.line === "The last two times, the day still turned out okay.";
+    o.m1mid = f.nightLine(2, k) === null;
+    o.m1restNo = f.nightLine(4, k) === null;
+    s.days[ago(2)] = { mood: 4, sleep: { rested: 3 }, card: { id: 122, hands: [[122]], done: true, felt: ["Enjoyed it"] } };
+    m = f.nightLine(4, k); o.m1rest = m && m.line === "Last time you felt like this, you enjoyed your card.";
+    // M3: after a rough night, a card that helped on a harder day takes a spot, if it's in the deck.
+    s.days = {}; s.days[ago(8)] = { mood: 1, card: lift(122) };
+    s.days[k] = { sleep: { rested: 3 } };
+    o.m3calm = f.roughHand(k, [1, 2, 3], [122]).rough === null;
+    s.days[k] = { sleep: { rested: 0 } };
+    let r = f.roughHand(k, [1, 2, 3], [122]); o.m3 = r.rough === 122 && r.ids.includes(122) && r.ids.length === 3;
+    o.m3deck = f.roughHand(k, [1, 2, 3], [5]).rough === null;
+    s.days[k] = {}; s.days[ago(1)] = { mood: 2 }; o.m3low = f.roughHand(k, [1, 2, 3], [122]).rough === 122;
+    o.noNumbers = ![f.nightLine(1, k), f.nightLine(4, k)].filter(Boolean).some((x) => /\d/.test(x.line));
+    s.days = {}; s.tonight = undefined; store.save();
+    return o;
+  });
+  check(q.none, "no-card low evening with nothing true: no screen");
+  check(q.n2 && q.n2true && q.good, "days like this before: an earlier low day and the better day after, in words, with words from a good day");
+  check(q.first && q.sameNight && q.turn && q.back, "low evenings take turns between days like this and what still helped" + (q.first && q.sameNight && q.turn && q.back ? "" : " " + JSON.stringify([q.first, q.sameNight, q.turn, q.back])));
+  check(q.doneWins && q.okay, "a done card keeps its own screen; an okay evening gets nothing");
+  check(q.n7 && q.once && q.twice && q.saved && q.cleared, "a good evening asks what helped, at most twice a week");
+  check(q.m1none && q.m1rough && q.m1mid && q.m1restNo && q.m1rest && q.noNumbers, "the morning line only when it's true");
+  check(q.m3 && q.m3calm && q.m3deck && q.m3low, "a card that helped on a rough day joins the hand after a rough night or low evening");
   check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
 })();
