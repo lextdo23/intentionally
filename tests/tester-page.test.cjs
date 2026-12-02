@@ -19,6 +19,8 @@ const BADDAYS = [day("T-JUNK", { mood: 2, feel: "a string, not a list" }), { cod
   const server = await serve(), { check, done } = checker();
   const b = await chromium.launch(), p = await b.newPage(), errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  // The page opens on Analytics (2026-12-02); these checks start from Overview, as before.
+  await p.addInitScript(() => { try { if (!localStorage.getItem("daydeck-tester-tab")) localStorage.setItem("daydeck-tester-tab", "overview"); } catch {} });
   await p.goto(server.url + "testers.html"); await p.waitForFunction(() => window.__render);
   const look = () => p.evaluate(() => ({ sections: document.querySelectorAll("#out section").length, remove: document.querySelectorAll(".tcard .rm").length,
     status: document.getElementById("status").textContent, pwn: window.__pwn || 0, imgs: document.querySelectorAll("#out img").length }));
