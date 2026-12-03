@@ -808,6 +808,12 @@ body.in-ask .undo-slot > * { opacity: 0; pointer-events: none; animation: none; 
 .pill-tab.here { color: var(--ink); }
 .pill-tab:active { transform: none; }
 .pill-you { display: flex; border-radius: 50%; }
+.pill-you.lv { position: relative; width: 41px; height: 41px; align-items: center; justify-content: center; border-radius: 0; }
+.pill-you.lv > :not(svg):not(b) { border-radius: 50%; }
+.lv-ring { position: absolute; inset: 0; }
+.lv-ring .tr { stroke: rgba(239, 237, 233, .2); stroke-width: 2.5; }
+.lv-ring .arc { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+.lv-tag { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); padding: 1px 6px; border-radius: 8px; background: var(--ink); color: #0a0a0b; font-size: 11px; line-height: 14px; font-weight: 700; white-space: nowrap; }
 .pill-act { flex: 1; display: flex; margin-left: 6px; min-width: 0; }
 .pill-act:empty { display: none; }
 #pill .pill-act > button { flex: 1; min-height: 54px; height: 54px; border-radius: 27px; padding: 0 14px; white-space: nowrap; transition: background-color .35s ease, color .35s ease; }
@@ -1920,3 +1926,4 @@ button.wc::after { content: ""; position: absolute; inset: -6px -2px; }   /* a b
 /* Waiting cards behind the box: their tops sit a little wider, to suit the box. */
 .stack:has(> .fbox) .stack-top { --w: 350px; }
 @media (prefers-reduced-motion: reduce) { .wc, .fb-cam, .fb-wash i, .fbox.fresh, .fbox.fresh .fb-wash, .fbox.fresh .fb-wash span, .fb-photo.dev { animation: none !important; } }
+.you-lv { margin-top: 24px; }

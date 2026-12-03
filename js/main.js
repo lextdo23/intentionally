@@ -491,7 +491,7 @@ function render(moment) {
   // The glass pill, from day one (alex 2026-11-25): the main action sits in it and Settings lives on the You tab, so
   // home never rearranges. Friends is open from day one (alex 2026-11-28; it used to wait for level 3 as a dashed ring).
   const friendsOpen = testOn || levels.isOpen("friends");
-  pill.start(() => render()); pill.setFriends(friendsOpen); pill.setAction(main);
+  pill.start(() => render()); pill.setFriends(friendsOpen); pill.setAction(main); pill.setLevel(fo ? levels.level() : null);
   // Today, top to bottom (alex 2026-11-23): the daydeck wordmark with Cards and Your photos in the corners, the level,
   // Your days with crumbs beside it, then the card in the middle. Lifeline stays in every check-in, draw, Your days and
   // Friends, so it is one step from here.
