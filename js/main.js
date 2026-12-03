@@ -42,6 +42,7 @@ import * as when from "./when.js";
 import * as guide from "./guide.js";
 import * as firstday from "./firstday.js";
 import * as acq from "./acq.js";
+import * as focus from "./focus.js";
 
 // Card with a friend (js/together.js): what home last showed for it, so a fresh look at the service redraws only on a change.
 // What home shows for it: the line, or the quiet row for people with no friends yet (which needs Friends loaded).
@@ -168,7 +169,7 @@ const MOMENT = {
 // Once, quietly: take every extra part out of photos saved before they were cleaned (alex 2026-11-20).
 setTimeout(() => photos.tidy(), 4000);
 
-let momentT = 0, turnPh = false, slotStill = false, justDone = false;   // slotStill: what's under the card already faded in as it landed   // turnPh: the card was just done, so a photo on its back turns into view
+let momentT = 0, turnPh = false, slotStill = false, justDone = false, flown = false;   // flown: today's card has just flown into the week's fan (js/focus.js)   // slotStill: what's under the card already faded in as it landed   // turnPh: the card was just done, so a photo on its back turns into view
 // The one-time note about where photos live waits until home is quiet (not mid-rating, no other sheet open).
 function noteWhenFree(tries = 0) {
   setTimeout(() => {
@@ -328,6 +329,9 @@ function render(moment) {
   const c = !today.rest && today.card && today.card.id ? today.card : null;
   const did = !!(c && (c.done || c.how >= 1));
   const canDraw = !needAM && !ended && cardDue(k);
+  // The week's focus (js/focus.js, alex 2026-12-03): the fan of the week's cards sits under Your days, the level row
+  // moves onto the You picture in the pill, and once today's card is done a box takes its place.
+  const fo = focus.on();
 
   // One main button, always in the same place: Start your day, Draw your card, End your day, then Change today.
   // Start your day and Draw your card each start from the card itself too (alex 2026-11-27): tap the face-down card.
@@ -374,7 +378,9 @@ function render(moment) {
       },
       // As the card lands (alex 2026-11-26): "Add a photo" and "Not done yet" fade in under it, in the space kept for
       // them, so the redraw that follows changes nothing you can see.
-      onLand: () => { if (slotEl) slotEl.replaceChildren(...doneSlot()); },
+      onLand: () => { if (slotEl && !fo) slotEl.replaceChildren(...doneSlot()); },
+      // The week's fan (js/focus.js): once home, the card flies on into its spot in the fan, then the box takes its place.
+      fly: fo ? (end) => focus.flyIn({ lifter: card, fa, k, tops: mid.querySelector(".stack-tops"), onDone: () => { flown = true; end(); } }) : null,
       onEnd: () => { turnPh = true; slotStill = true; justDone = true; render(); if (later.isDate(c.id) && !c.when) stack.whenSheet(k, () => render(), "home"); } });   // the level row is already back (it came back as the card landed); a set-a-date card then asks "When is it?"
   };
   const undo = () => {
@@ -394,6 +400,10 @@ function render(moment) {
   // Signed up after 8pm: tomorrow's card waits face down, dated tomorrow once today is ended, and a tap does nothing.
   else if (late && !today.rest) card = homeCard(null, { state: "down", date: ended ? keyDate(addDays(k, 1)).getTime() : null });
   else if (!today.rest && !ended && !later.running(k) && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
+  // Done, with the fan: the box in the card's place (what they did, a photo, how the day moved).
+  const fa = fo ? focus.fanEl(k) : null;
+  const box = fo && did ? focus.boxEl(k, { fresh: flown, develop: moment === "photo", onCam: cam }) : null;
+  if (box) card = box;
 
   // A new level takes the moment: the greeting turns gold, "Level 4."
   const lvFirst = !store.get().levels || store.get().levels.seen == null, lvNew = levels.newLevel();
@@ -457,7 +467,9 @@ function render(moment) {
   const changeBtn = bedtime ? h("button.btn-quiet", { onclick: changeToday }, "Change today") : null;
   // "I'll do it at [Lunch · 12:30 pm ↕]" under a card still to do (js/when.js, alex 2026-12-01); tapping it changes today's only.
   const whenChip = c && !did && !ended ? when.homeLine(k, c, () => { notify.sync(); render(); }) : null;
-  const slotEl = c && !ended ? h(`div.undo-slot${two || whenChip ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, invitedEl || inviteEl, whenChip, shareLink, did ? undoBtn() : null)
+  const boxSlot = box ? h("div.undo-slot", null, palLine, invitedEl, shareCould ? h("button.add-photo.share-link", { onclick: () => moments.openShare({ day: k, item: "card", from: "home" }) },
+    friends.svg(18, [["path", { d: "M12 15V4M8 8l4-4 4 4" }], ["path", { d: "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" }]]), "Share with friends") : ended ? null : undoBtn()) : null;
+  const slotEl = boxSlot || c && !ended ? boxSlot || h(`div.undo-slot${two || whenChip ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, invitedEl || inviteEl, whenChip, shareLink, did ? undoBtn() : null)
     : palLine || invitedEl || shareLink || changeBtn ? h(`div.undo-slot${(shareLink || invitedEl) && changeBtn ? ".two" : ""}`, null, palLine, invitedEl, shareLink, changeBtn) : null;
   // Cards that happen later wait in a stack behind today's card (js/stack.js, alex 2026-11-27); tapping one brings it
   // to the front. The space under the card ("Add a photo", "Not done yet") belongs to today's card only.
@@ -472,7 +484,7 @@ function render(moment) {
   // shrinks or moves when cards are switched (alex 2026-11-27).
   if (frontF !== null && card && slotEl && !ended) { slotEl.style.visibility = "hidden"; slotEl.setAttribute("aria-hidden", "true"); slotEl.inert = true; }
   const under = card || changeBtn ? slotEl : null;
-  const mid = h("div.home-mid", null, h("div.home-hold", null, area, under));
+  const mid = h("div.home-mid", null, fa, h("div.home-hold", null, area, box ? slotEl : under));
   todayL = card && frontF === null ? card : null;
   // A running week card is today's card (alex 2026-12-01): it's the one set down on home after the morning.
   if (!card && area && later.running(k)) todayL = area.querySelector(".stack-front");
@@ -493,13 +505,19 @@ function render(moment) {
   const right = h("div.dd-right", null, phBtn);
   home.replaceChildren(
     h("div.dd-head", null, left, mark, right),
-    levelRow(lvNew),
+    fo ? "" : levelRow(lvNew),
     weekRow(),
     boxRow(),
     wrapped.homeLines(() => render()) || "",   // nothing to say: leave the space out (replaceChildren would print "null")
     words,
     mid,
     h("div.col", { style: { gap: "4px" } }));   // keeps the gap above the pill the card is centred against
+  home.classList.toggle("focus-home", fo);
+  // Just flown in: a waiting card's top slides back up from behind the box (it sank as the card lifted).
+  if (flown && box) { const tp = mid.querySelector(".stack-tops"); if (tp && !reduceMotion()) tp.animate([{ transform: "translateY(76px)" }, { transform: "translateY(76px)", offset: .45 }, { transform: "none" }], { duration: 1280, easing: "cubic-bezier(.2,.9,.25,1.12)" }); }
+  flown = false;
+  // Someone already using Daydeck who hasn't picked a focus: asked once a day, once home is quiet.
+  if (!fo && focus.askDue(k)) whenFree(() => { if (!focus.askDue(k)) return; focus.asked(k); focus.pick({ why: "ask", onDone: (yes) => { if (yes) render(); } }); });
   placeSun(t, ended);
   if (moment === "end" && crumbs.offerOK()) crumbsWhenFree();
   testBar();
@@ -544,7 +562,7 @@ function render(moment) {
   else if (c && !did && !ended && frontF === null && guide.keptBefore()) guide.light(() => card && card.querySelector(".did"), "did");
   // The camera on the done card (alex 2026-12-01, thread "Add tutorial steps for new features"): as the done card
   // lands, it breathes and the rest dims until a tap.
-  else if (landed && did && !ended) guide.light(() => card && card.querySelector(".card-cam"), "photo", { wait: 1200 });
+  else if (landed && did && !ended) guide.light(() => card && card.querySelector(".card-cam, .fb-cam"), "photo", { wait: 1200 });
   else if (!ended && label === "End your day" && (hr >= 18 || hr < 4)) guide.light(main, "end");
 }
 
