@@ -17,6 +17,7 @@ import { openDetails } from "./tester-sheet.js";
 import * as deck from "./deck.js";
 import * as friends from "./friends.js";
 import { pickSteps } from "./pillars.js";
+import * as focus from "./focus.js";
 import { homeCard } from "./draw.js";
 import { step as makeStep } from "./checkin.js";
 import { roundBtn } from "./ui.js";
@@ -118,7 +119,13 @@ const pickUI = (back) => ({
   back,
 });
 function pillars(then = afterPillars) {
-  pickSteps(() => { memo.picked = 1; then(); }, { first: true, ui: pickUI(() => account.slide(welcome)) });
+  pickSteps(() => { memo.picked = 1; focusStep(then); }, { first: true, ui: pickUI(() => account.slide(welcome)) });
+}
+// The week's focus (js/focus.js, alex 2026-12-03): straight after the pillars, one of them for this week.
+function focusStep(then) {
+  if (focus.on() || !focus.choices().length) return then();
+  const p = focus.panel({ why: "setup", done: () => { memo.focus = 1; then(); } });
+  account.slide(() => { const s = makeStep([h("span", { style: { width: "44px" } }), dots(1), h("span", { style: { width: "44px" } })], [p.body], [p.go]); s.classList.add("in"); return h("div.acct-screen.acct-pick", null, s); });
 }
 function afterPillars() {
   if (account.signedIn() || !account.shouldAsk()) return notifications();

@@ -53,7 +53,7 @@ const same = (a, b) => !!a && !!b && a.p === b.p && (a.m || null) === (b.m || nu
 export function set(main, second, from = "ask") {
   const s = store.get(), was = s.focus;
   const keep = was && same(was, main);
-  s.focus = { p: main.p, m: main.m || null, from: keep ? was.from : monday() };
+  s.focus = { p: main.p, m: main.m || null, from: keep ? was.from : monday(from === "recap" ? addDays(dayKey(), 1) : dayKey()) };   // changed at the Sunday recap: it starts on Monday
   if (second && !same(second, main)) { s.focus.p2 = second.p; s.focus.m2 = second.m || null; }
   s.seen = s.seen || {}; s.seen.focus = 1;
   store.save();
@@ -77,46 +77,52 @@ export const countWords = (n) => (n >= GOAL ? h("b", null, `${n} this week`) : `
 // ---------- Picking the focus ----------
 // One sheet: their mindsets as rows. The first tap is the focus, a second row adds "a little of" another; tapping a
 // picked row lets it go. "Start my week" once there's a focus. first: someone already using Daydeck, asked once.
-export function pick({ why = "ask", onDone } = {}) {
-  const all = choices(); if (!all.length) return;
+// The picker (C3, alex 2026-12-03): the week's fan above, a quiet list of small cards (dashed until picked), one
+// button. Built once and used in a sheet (home, the Sunday recap) and as a setup screen. done() runs once one's set.
+export function panel({ why = "ask", done } = {}) {
+  const all = choices();
   const was = get();
   let main = was ? all.find((c) => same(c, was)) || null : null;
   let second = was && was.p2 ? all.find((c) => same(c, { p: was.p2, m: was.m2 })) || null : null;
-  let picked = false;
   log("focus_seen", why);
-  openSheet((panel, close) => {
-    // C3 (alex 2026-12-03): the week's fan above, a quiet list of small cards (dashed until picked), one button.
-    const rows = h("div.fo-list");
-    const pt = h("div.fo-pt"), pf = h("div.fo-pf", { "aria-hidden": "true" }, [0, 1, 2, 3, 4, 5, 6].map((i) => h(`i${i >= GOAL ? ".au" : ""}`)));
-    const go = h("button.btn-main", { type: "button", onclick: () => { if (!main) return; picked = true; set(main, second, why); close("done"); } });
-    const draw = () => {
-      rows.replaceChildren(...all.map((c) => {
-        const isMain = same(c, main), isTwo = same(c, second);
-        return h(`button.fo-row${isMain ? ".on" : isTwo ? ".on2" : ""}`, { type: "button", style: { "--pc": deck.PILLAR_COL[c.p] || NEUTRAL }, "aria-pressed": String(isMain || isTwo), onclick: () => {
-          if (isMain) { main = second; second = null; }
-          else if (isTwo) second = null;
-          else if (!main) main = c;
-          else second = c;
-          draw();
-        } },
-          h("b.fo-mc", { "aria-hidden": "true", style: isMain || isTwo ? { background: deck.PILLAR_COL[c.p] || NEUTRAL } : null }),
-          h("span.fo-words", null, h("span.fo-line", null, c.m ? TITLE[c.m] || c.m : c.p), h("small", null, c.m ? c.line : "The whole pillar")),
-          isMain ? h("span.fo-tag", null, "Focus") : isTwo ? h("span.fo-tag", null, "A little") : null);
-      }));
-      const t = main ? title(main) : "Your focus";
-      pt.replaceChildren(t, h("span", null, " · week 1"));
-      go.textContent = main ? `Focus on ${t}` : "Pick a focus";
-      go.setAttribute("aria-disabled", String(!main));
-    };
-    draw();
-    panel.append(h("div.col.fo", { style: { gap: "16px" } },
-      h("h2", null, "Your focus this week"),
-      h("div.fo-prev", null, pt, pf),
-      h("p.fo-sub", null, "Two of your three cards each morning will be for it."),
-      rows,
-      h("p.note.fo-note", null, "You can change it every Sunday, after your weekly recap."),
-      go));
-  }, { label: "Your focus this week", onClose: (w) => { if (!picked) log("focus_later", why); onDone && onDone(picked); } });
+  const rows = h("div.fo-list");
+  const pt = h("div.fo-pt"), pf = h("div.fo-pf", { "aria-hidden": "true" }, [0, 1, 2, 3, 4, 5, 6].map((i) => h(`i${i >= GOAL ? ".au" : ""}`)));
+  const go = h("button.btn-main", { type: "button", onclick: () => { if (!main) return; set(main, second, why); done && done(); } });
+  const draw = () => {
+    rows.replaceChildren(...all.map((c) => {
+      const isMain = same(c, main), isTwo = same(c, second);
+      return h(`button.fo-row${isMain ? ".on" : isTwo ? ".on2" : ""}`, { type: "button", "aria-pressed": String(isMain || isTwo), onclick: () => {
+        if (isMain) { main = second; second = null; }
+        else if (isTwo) second = null;
+        else if (!main) main = c;
+        else second = c;
+        draw();
+      } },
+        h("b.fo-mc", { "aria-hidden": "true", style: isMain || isTwo ? { background: deck.PILLAR_COL[c.p] || NEUTRAL } : null }),
+        h("span.fo-words", null, h("span.fo-line", null, c.m ? TITLE[c.m] || c.m : c.p), h("small", null, c.m ? c.line : "The whole pillar")),
+        isMain ? h("span.fo-tag", null, "Focus") : isTwo ? h("span.fo-tag", null, "A little") : null);
+    }));
+    const t = main ? title(main) : "Your focus";
+    pt.replaceChildren(t, h("span", null, ` · week ${why === "recap" && was && same(main, was) ? weekNo(addDays(dayKey(), 1)) : 1}`));
+    go.textContent = main ? `Focus on ${t}` : "Pick a focus";
+    go.setAttribute("aria-disabled", String(!main));
+  };
+  draw();
+  const body = h("div.col.fo", { style: { gap: "16px" } },
+    h("h2", null, why === "recap" ? "Your focus next week" : "Your focus this week"),
+    h("div.fo-prev", null, pt, pf),
+    h("p.fo-sub", null, "Two of your three cards each morning will be for it."),
+    rows,
+    h("p.note.fo-note", null, why === "recap" ? "Keep it or change it. You can change it again next Sunday." : "You can change it every Sunday, after your weekly recap."));
+  return { body, go, ok: all.length > 0 };
+}
+export function pick({ why = "ask", onDone } = {}) {
+  if (!choices().length) return;
+  let picked = false;
+  openSheet((sheet, close) => {
+    const p = panel({ why, done: () => { picked = true; close("done"); } });
+    sheet.append(h("div.col", { style: { gap: "16px" } }, p.body, p.go));
+  }, { label: why === "recap" ? "Your focus next week" : "Your focus this week", onClose: () => { if (!picked) log("focus_later", why); onDone && onDone(picked); } });
 }
 // Someone already using Daydeck who hasn't picked a focus yet: asked once a day until they do.
 export function askDue(k = dayKey()) {
