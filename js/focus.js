@@ -104,7 +104,7 @@ export function panel({ why = "ask", done } = {}) {
     }));
     const t = main ? title(main) : "Your focus";
     pt.replaceChildren(t, h("span", null, ` · week ${why === "recap" && was && same(main, was) ? weekNo(addDays(dayKey(), 1)) : 1}`));
-    go.textContent = main ? `Focus on ${t}` : "Pick a focus";
+    go.textContent = !main ? "Pick a focus" : why === "recap" && was && same(main, was) && same(second, was.p2 ? { p: was.p2, m: was.m2 } : null) === !!was.p2 ? `Keep ${t}` : `Focus on ${t}`;
     go.setAttribute("aria-disabled", String(!main));
   };
   draw();
