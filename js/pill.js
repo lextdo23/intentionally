@@ -71,7 +71,7 @@ export function start(today) {
   bubble = h("span.pill-bubble", { "aria-hidden": "true" });
   slot = h("div.pill-act");
   nav = h("nav", { id: "pill", "aria-label": "Main" }, bubble,
-    TABS.map((t) => h("button.pill-tab", { type: "button", "data-tab": t, "aria-label": LABEL[t], onclick: () => go(t) }, ICON[t]())),
+    TABS.map((t) => h("button.pill-tab", { type: "button", "data-tab": t, "aria-label": LABEL[t], onclick: (e) => (t === "you" && lv && e.target.closest(".lv-tag") ? openLevels(() => { if (tab === "you") drawYou(); }) : go(t)) }, ICON[t]())),
     slot);
   document.body.append(nav);
   document.body.classList.add("has-pill");
@@ -300,13 +300,5 @@ function drawYou() {
   const top = u ? friends.youTop(friendsOpen) : h("div.you-top", null,
     h("button.you-pic", { type: "button", "aria-label": "Change your picture", onclick: () => account.choosePicture(() => { drawYou(); mark(); }) }, account.picture(88)),
     h("div.you-who", null, h("span.you-name", null, "You"), h("button.btn-text", { type: "button", onclick: () => account.openSignup(() => { drawYou(); mark(); }, { from: "settings" }) }, "Make an account")));
-  // With the week's focus, the full level row lives here (the pill only has the ring).
-  let lvRow = null;
-  if (lv) {
-    const L = levels.level();
-    lvRow = h("button.lv-row.lv-tap.you-lv", { type: "button", "aria-label": `Level ${L.level}. Your levels`, onclick: () => openLevels(() => drawYou()) },
-      h("span.lv-num", null, `Level ${L.level}`), h("div.lv-track", { "aria-hidden": "true" }, h("div.lv-bar", null, h("i", { style: { width: `${Math.round(L.frac * 1000) / 10}%` } }))),
-      h("span.lv-next.on", null, `Next box at level ${L.level + 1}`));
-  }
-  screens.you.replaceChildren(h("div.tab-head", null, h("h1.big-title", { tabindex: "-1" }, "You"), gear), top, lvRow);
+  screens.you.replaceChildren(h("div.tab-head", null, h("h1.big-title", { tabindex: "-1" }, "You"), gear), top);
 }

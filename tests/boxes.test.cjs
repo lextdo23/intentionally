@@ -35,9 +35,12 @@ const SHOTS = process.env.SHOTS;
 
   const row = p.locator(".box-row");
   check(await row.count() === 1 && /2 new boxes are waiting/.test(await row.innerText()), "home says two boxes are waiting");
-  // The level row lives on You (the week's fan took its place on home, alex 2026-12-03).
+  // The level row left home for the pill's ring (alex 2026-12-03), and You no longer has it either (alex 2026-12-05).
   await p.locator("#pill .pill-tab[data-tab=you]").click({ force: true }); await p.waitForTimeout(600);
-  check(/Next box at level/.test(await p.locator(".you-lv .lv-next").innerText()), "the level row says box, not pack");
+  check(await p.locator("#you .lv-row").count() === 0 && await p.locator("#pill .lv-tag").count() === 1, "You has no level row; the pill keeps the ring and tag");
+  await p.evaluate(() => document.querySelectorAll(".tip-layer").forEach((e) => e.remove()));   // a level tip waits over the page here
+  await p.locator("#pill .lv-tag").click({ force: true }); await p.waitForTimeout(700);
+  check(await p.locator("#levels").count() === 1, "tapping the Level tag on the pill opens Your levels");
   await p.reload(); await p.waitForTimeout(900);
 
   async function openOne(tag) {

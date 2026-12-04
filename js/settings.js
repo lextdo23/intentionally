@@ -188,7 +188,14 @@ function social() {
     await friends.setPings(on, "settings");
     sw.disabled = false; sw.setAttribute("aria-checked", String(friends.pingsOn()));
   });
-  return group("Social", [h("div.set-row.set-toggle", null, label("Friends", "Requests and new moments"), sw)]);
+  const rows = [h("div.set-row.set-toggle", null, label("Friends", "Requests and new moments"), sw)];
+  // @alex only (alex 2026-12-05): hide Personal / Everyone on your own profile, for screenshots.
+  if (fd.me.maker) {
+    const tabs = h("button.switch", { role: "switch", "aria-checked": String(friends.makerTabs()), "aria-label": "Personal and Everyone tabs" });
+    tabs.addEventListener("click", () => { friends.setMakerTabs(!friends.makerTabs()); tabs.setAttribute("aria-checked", String(friends.makerTabs())); });
+    rows.push(h("div.set-row.set-toggle", null, label("Personal and Everyone tabs", "On your own profile. Off for screenshots"), tabs));
+  }
+  return group("Social", rows);
 }
 
 // A copy of everything, as a file the person keeps, photos included (alex 2026-11-20). Tester details stay out of it.

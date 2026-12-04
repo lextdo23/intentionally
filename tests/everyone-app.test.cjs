@@ -73,6 +73,16 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   await p.click('#you .fr-prof-tabs [role="tab"]:has-text("Everyone")'); await p.waitForTimeout(400);
   check((await p.$$("#you .mo-grid .mo-cell")).length === 1 && (await p.$eval("#you .fr-prof-tabs", (e) => e.querySelector('[aria-selected="true"]').textContent)) === "Everyone", "Everyone shows the moment shared with everyone");
   // Change the friends one to everyone from its ••• menu, and back.
+  // Edit and Add friends sit above the tabs, not under the grid (alex 2026-12-05).
+  check(await p.$eval("#you .fr-prof", (e) => { const b = e.querySelector(".fr-prof-btns"), t = e.querySelector(".fr-prof-tabs"); return !!b && !!t && b.nextElementSibling === t; }), "Edit and Add friends sit just above the tabs");
+  // Settings, Social has alex's switch to hide the tabs, for screenshots (alex 2026-12-05).
+  await p.click('#you button[aria-label="Settings"]'); await p.waitForTimeout(900);
+  check(!!(await p.$('button.switch[aria-label="Personal and Everyone tabs"]')), "alex's Settings has the Personal and Everyone tabs switch");
+  await pagesAway(); await tab("you"); await p.waitForTimeout(800);
+  await p.evaluate(async () => (await import("./js/friends.js")).setMakerTabs(false)); await p.waitForTimeout(500);
+  check(!(await p.$("#you .fr-prof-tabs")) && /What you've shared/.test(await p.textContent("#you")) && (await p.$$("#you .mo-grid .mo-cell")).length === 2, "with it off, alex's own profile looks like everyone else's: every moment, no tabs");
+  await p.evaluate(async () => (await import("./js/friends.js")).setMakerTabs(true)); await p.waitForTimeout(500);
+  check(!!(await p.$("#you .fr-prof-tabs")), "and back on, the tabs come back");
   await p.click('#you .fr-prof-tabs [role="tab"]:has-text("Personal")'); await p.waitForTimeout(300);
   await p.click("#you .mo-cell"); await p.waitForTimeout(900);
   await p.click(`${top} .mo-more`); await p.waitForTimeout(500);
@@ -105,6 +115,12 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   await pagesAway(); await tab("friends");
   await openShareOn(day(3));
   check(!/Who sees it/.test(await p.textContent(top)), "nobody else gets the choice");
+
+  // ---- close, alex's friend: just the friends-only moments, no tabs (alex 2026-12-05) ----
+  await as(close);
+  await tab("friends"); await p.waitForTimeout(1000);
+  await p.click('#friends .mo-post:has-text("Just for my friends") .mo-who'); await p.waitForTimeout(1200);
+  check(!(await p.$(`${top} .fr-prof-tabs`)) && (await p.$$(`${top} .mo-grid .mo-cell`)).length === 1, "alex's friends see only the friends-only moments, without the tabs");
 
   check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); globalThis.fetch = realFetch;
