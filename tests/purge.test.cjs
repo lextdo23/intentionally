@@ -29,7 +29,7 @@ const { checker, loadWorker, fakeSql } = require("./helpers.cjs");
 
   // The new @test, made after the cutoff, is never deleted however often the clean-up runs.
   add("u4", "test", "t@example.com", Date.parse("2026-12-04T03:00:00Z"));
-  await book.purgeOld(["test", "test2"], Date.parse("2026-12-04T01:15:00Z"));
+  await book.purgeOld(["test", "test2"], Date.parse("2026-12-04T01:29:00Z"));
   check(!!book.sql.exec("SELECT 1 AS x FROM users WHERE id = 'u4'").toArray()[0], "a @test made after the cutoff stays");
   done();
 })();
