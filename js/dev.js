@@ -26,6 +26,7 @@ import { morning, evening } from "./checkin.js";
 import { openDraw } from "./draw.js";
 import * as guide from "./guide.js";
 import { previewNew } from "./friends.js";
+import * as focus from "./focus.js";
 
 // A dev account, or a new-user rehearsal it started (js/sandbox.js: the pretend new person has no dev account of its own).
 export const isDev = () => { const u = account.user(); return !!((u && u.dev) || sandbox.on()); };
@@ -334,6 +335,12 @@ export function open(rerender) {
         sec("Cards on home", h("p.dev-now", null, (() => { const w = later.stack(k); return w.length ? `${w.length} of ${later.MAX_WAIT} waiting: ${w.map((x) => `${x.label} (${x.status})`).join(", ")}` : `None waiting (up to ${later.MAX_WAIT} behind today's card)`; })()),
           row(b("Date card today", () => addDateCard(k, 0)), b("Date in 3 days", () => addDateCard(k, 3)), b("Date not set yet", () => addDateCard(k, null)), b("Week card", () => addWeekCard(k))),
           row(b("Clear waiting cards", () => clearStack(k)))),
+        // The week's focus (alex 2026-12-04: "let them change the focus by will", for screenshots): the picker any day,
+        // starting this week; which week of it; or none.
+        sec("Week's focus", h("p.dev-now", null, focus.on() ? `${focus.title(focus.get())} · week ${focus.weekNo(k)}${focus.get().p2 ? ` · a little ${focus.title({ p: focus.get().p2, m: focus.get().m2 })}` : ""}` : "No focus"),
+          row(chip("Change the focus", () => focus.pick({ why: "dev", onDone: (y) => { if (y) redo(); } })),
+            ...(focus.on() ? [1, 2, 3, 6].map((n) => b(`Week ${n}`, () => { st.focus.from = addDays(focus.monday(k), -7 * (n - 1)); })) : []),
+            focus.on() ? b("No focus", () => { delete st.focus; }) : null)),
         sec("Past days", h("p.dev-now", null, `${Object.keys(st.days).length} days kept · ${sims} made up`),
           row(b("Last 7 days", () => { for (let i = 7; i >= 1; i--) fullDay(addDays(k, -i)); }), b("Last 28 days", () => { for (let i = 28; i >= 1; i--) fullDay(addDays(k, -i)); }),
             b("2 months (no points)", () => { Object.assign(st.days, makeSample(60)); if (!st.started) st.started = Object.keys(st.days).sort()[0]; })),

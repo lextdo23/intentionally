@@ -36,7 +36,7 @@ const { serve, checker } = require("./helpers.cjs");
   check(await p.evaluate(() => getComputedStyle(document.getElementById("pill")).visibility === "hidden"), "the bottom pill steps away while it shows");
   await p.click(".lu-btns .btn-quiet"); await p.waitForTimeout(2600);
   check(!(await p.$(".lu")) && !(await p.$(".tip-box")), "Later closes it, and no pointing tip follows");
-  check(/Level 5/.test(await txt(p, ".lv-num")), "and the bar has ticked over to Level 5");
+  check(/Level 5/.test(await txt(p, "#pill .lv-tag")), "and the bar has ticked over to Level 5");
   check(await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")).levels.tips.library === 1), "the card counts as the new thing's introduction");
   await ctx.close();
 
