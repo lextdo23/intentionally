@@ -400,7 +400,9 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
    gold layers between (made in draw.js), so the card has a gold edge when it turns. Lit from above, like the sun. */
 .home-card .face.back { transform: translateZ(1.5px); }
 .home-card .face.front { transform: rotateY(180deg) translateZ(1.5px); }
-.home-card .edge { position: absolute; inset: 0; border-radius: 16px; pointer-events: none; background: linear-gradient(180deg, #e8961c, #a85f06 60%, #3a2002); }
+/* Inset a hair (alex 2026-12-05: "don't make that visible from the front"), so the edge never peeks out round the face
+   at rest or in the sway; it still shows when the card is turned. */
+.home-card .edge { position: absolute; inset: .8px; border-radius: 16px; pointer-events: none; background: linear-gradient(180deg, #e8961c, #a85f06 60%, #3a2002); }
 .home-card .task { font-size: 17px; }
 /* "I did it" sits on the card's bottom row, beside its size. Soft, never gold. The card is zoomed, so sizes here are 1/1.85 of real. */
 .home-card .card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -476,7 +478,7 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .pick-note:empty { display: none; }
 /* The card that asks where you're at (alex 2026-11-29, style 2 "dealt from the glow"): a Daydeck card over a dark shade. */
 .pc-host { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
-.pc-shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .72); }
+.pc-shade { position: absolute; inset: 0; background: rgba(10, 10, 11, .6); backdrop-filter: blur(14px) saturate(.6); -webkit-backdrop-filter: blur(14px) saturate(.6); }   /* frosted: the page stays, its words don't compete (alex 2026-12-05) */
 .pc-glow { position: absolute; left: 50%; bottom: -260px; width: 760px; height: 520px; translate: -50% 0; border-radius: 50%; opacity: 0; pointer-events: none;
   background: radial-gradient(closest-side, rgba(255, 165, 31, .55), rgba(255, 120, 20, .18) 55%, transparent 100%); filter: blur(10px); }
 .pc-stack { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); pointer-events: none; }
@@ -506,8 +508,8 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 /* The small deck above Next: one marigold back for each pillar answered. */
 .pick-deck { position: relative; width: 44px; height: 62px; align-self: center; margin-bottom: 4px; }
 .pick-deck:empty { visibility: hidden; }
-.pick-deck i { position: absolute; inset: 0; border-radius: 6px; background: var(--sun); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 6px rgba(0, 0, 0, .5); }
-.pick-deck i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+.pick-deck i { position: absolute; inset: 0; border-radius: 3px;   /* the dealt card's 16 corner, shrunk with it, so it never changes shape as it lands */ background: var(--sun); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 6px rgba(0, 0, 0, .5); }
+.pick-deck i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 26%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
   background: radial-gradient(35.2% 35.2% at 64.8% 50%, var(--sun) 98%, transparent 100%), #141416; }
 @media (prefers-reduced-motion: reduce) { .pc-corona { transition: none; } }
 .mini-deck { position: relative; width: 120px; height: 178px; align-self: center; margin: 8px 0 16px; }
@@ -1409,7 +1411,7 @@ body.has-pill:not([data-tab="today"]) .sheet .btn-main:not(.soft) { background: 
    more. --cx/--cy (where the light comes from) and --cc (its colour) follow the time of day. Only while the card waits. */
 /* The defaults sit on the card, not the light, so the time of day (sunlight in js/draw.js) and a card look's colour,
    both set on the card, reach the light. (They used to be set on the light itself, which kept it marigold.) */
-.home-card { --cx: .3; --cy: -1; --cc: 255 165 31; }
+.home-card { --cx: .3; --cy: -1; --cc: 239 237 233; }   /* white light (alex 2026-12-05) */
 .home-card .glow { position: absolute; inset: 0; border-radius: 16px; pointer-events: none; opacity: 0; transition: opacity 1.4s ease;
   box-shadow: 0 0 0 1px rgb(var(--cc) / .28), calc(var(--cx) * 5px) calc(var(--cy) * 4px) 11px -4px rgb(var(--cc) / .85), calc(var(--cx) * 11px) calc(var(--cy) * 9px) 28px -10px rgb(var(--cc) / .55), 0 14px 30px rgba(0, 0, 0, .5);
   transform: translateZ(0); will-change: transform, opacity; animation: corona 11s ease-in-out infinite; }
@@ -1418,6 +1420,9 @@ body.has-pill:not([data-tab="today"]) .sheet .btn-main:not(.soft) { background: 
    shadows would sit on top of it and dim it). */
 .home-card.todo .front { box-shadow: 0 0 0 1px rgba(255, 255, 255, .10), inset 0 1px 0 rgba(255, 255, 255, .08); }
 .home-card.todo .back, .home-card.todo.blank .front { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+/* No light for now (alex 2026-12-05: "get rid of the glow completely for now"): the layer stays only for the card's dark
+   shadow, so the card still sits off the page. Delete this rule to bring the light back. */
+.home-card .glow { box-shadow: 0 14px 30px rgba(0, 0, 0, .5); animation: none; }
 @keyframes corona { 0%, 100% { transform: translateZ(0) translate(0, 0) scale(1); } 50% { transform: translateZ(0) translate(calc(var(--cx) * -3px), calc(var(--cy) * -2px)) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .home-card .glow { animation: none; transition: none; } }
 /* Home pauses while it isn't showing (alex 2026-11-25, "Find why Daydeck is lagging"): home is only faded or slid away
@@ -1853,14 +1858,24 @@ input[type=range].nudging::-moz-range-thumb { opacity: 0; }
    The fan sits right under Your days, the title as far above its cards as the count is below; today's card (or the box
    once it's done) sits under it. */
 #home.focus-home .home-mid { justify-content: flex-start; padding-top: 0; gap: 0; }
-.fa { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; margin: -4px auto 6px; flex: none; }
-.fa-t { display: flex; gap: 8px; align-items: baseline; font-size: 17px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+#home.focus-home .home-hold:has(> .lifter .home-card) > .undo-slot { top: calc(100% - 22px); margin-top: 12px; }
+/* The card and "I'll do it at" under it are centred together between the count and the pill (alex 2026-12-05). The line
+   hangs below the card, so the padding stands in for it (12 + 44), less the 26 between the middle's foot and the pill and the card's 8-point lift. */
+#home.focus-home .home-hold:has(> .lifter .home-card) { margin-block: auto; padding-bottom: 22px; }
+/* Once it's done, the box in its place sits right under the count as before (alex 2026-12-05: "just the card itself"). */
+#home.focus-home .home-hold:not(:has(> .lifter .home-card)) { margin-top: 6px; }
+/* With the fan, a done card becomes the box, so a to-do card's space never needs "Add a photo" over "Not done yet":
+   keeping 88 there only made fitCard shrink the card for empty space. */
+#home.focus-home .undo-slot.two { min-height: 44px; }
+.fa { display: flex; flex-direction: column; align-items: center; gap: 0; width: 100%; margin: -4px auto 0; flex: none; }
+.fa-t { display: flex; gap: 8px; align-items: baseline; font-size: 17px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }   /* the words close to the hand (alex 2026-12-05) */
 .fa-t span { font-size: 15px; font-weight: 400; color: var(--dim); }
 .fa-l { font-size: 15px; line-height: 21px; color: var(--dim); margin-top: 10px; }
 .fa-l b { color: var(--sun); font-weight: 600; }
-.fan { position: relative; width: 266px; height: 80px; margin: -8px auto 0; }
+.fan { position: relative; width: 266px; height: 60px; margin: 0 auto; }
 .wc { position: absolute; left: 50%; bottom: 0; width: 38px; height: 53px; margin-left: -19px; border-radius: 6px; box-sizing: border-box; overflow: hidden; padding: 0;
-  transform-origin: 50% 293px; animation: wc-bob 4.2s ease-in-out infinite; animation-delay: calc(var(--i) * -.6s); }
+  transform-origin: 50% 1200px;   /* PIV in js/focus.js: almost a straight line (alex 2026-12-05) */
+  animation: wc-bob 4.2s ease-in-out infinite; animation-delay: calc(var(--i) * -.6s); }
 .wc.aim { border: 1.5px dashed rgba(212, 214, 219, .7); background: #0e0e0f; }
 .wc.aim.au { border-color: rgba(255, 165, 31, .7); }
 .wc.done { background: linear-gradient(180deg, var(--p) 0%, var(--k) 38%, var(--k) 100%); box-shadow: 0 0 0 1.5px #d4d6db, 0 4px 10px rgba(0, 0, 0, .6); }

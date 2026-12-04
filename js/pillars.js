@@ -88,10 +88,8 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       const list = all();
       said.replaceChildren(...(list.length ? ["You picked ", ...list.flatMap((v, i) => [h("b", null, v), i < list.length - 2 ? ", " : i === list.length - 2 ? " and " : ""]), "."] : []));
       drawOwn();
-      const k = st.picked.length, mid = (k - 1) / 2;
-      deckEl.replaceChildren(...st.picked.map((_, i) => h("i", { style: { transform: `rotate(${(i - mid) * 7}deg) translateY(${Math.abs(i - mid) * 2}px)` } })));
-      const last = bump && deckEl.lastElementChild;   // the card that just landed settles into the deck
-      if (last) last.animate([{ scale: 1.12 }, { scale: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.3,1)" });
+      // Each card keeps the angle it landed at, so a new one is laid on top of the pile and the ones below never move.
+      deckEl.replaceChildren(...st.picked.map((_, i) => h("i", { style: { transform: DECK_AT(i) } })));
     };
     const full = () => { note.textContent = "Five is the most. Tap one to change it."; };
     const tap = (name) => {
@@ -122,6 +120,11 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
   // It sways gently while it waits, starting from where it landed so there's no jump. Done comes in once there's an
   // answer; then the card turns back over and drops into the small deck above Next, which grows by one. Closing with no
   // answer (tapping outside, or "Not this one") drops it back into the glow. Reduce motion: it just fades.
+  // The page behind frosts over as the card is dealt (alex 2026-12-05, option B): still there, never competing.
+  const FROST = "blur(14px) saturate(.6)", FROST0 = "blur(0px) saturate(1)";
+  // Where each card sits in the small deck: a slightly different angle and nudge each time, like cards tossed onto a pile.
+  const PILE = [[-4, 0, 0], [5, 2, -1], [-8, -2, 1], [3, 1, -2], [9, 3, 0]];
+  const DECK_AT = (i) => { const [a, x, y] = PILE[i % PILE.length]; return `translate(${x}px, ${y}px) rotate(${a}deg)`; };
   function askWhere(p, after, pill, deckEl) {
     st.at = "mindset_" + p;
     const had = st.picked.includes(p);
@@ -195,7 +198,8 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
       { transform: "rotate(0deg) translateY(0)" }], { duration: 7000, iterations: Infinity, composite: "add" }); };
 
     (async () => {
-      anim(shade, [{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 150 : 450 });
+      stack.style.overflowY = "visible";   // the stack scrolls, which would clip the card while it rises from below the screen
+      anim(shade, [{ opacity: 0, backdropFilter: FROST0, webkitBackdropFilter: FROST0 }, { opacity: 1, backdropFilter: FROST, webkitBackdropFilter: FROST }], { duration: reduce ? 150 : 700, easing: "cubic-bezier(.2,.7,.3,1)" });
       if (later) anim(later, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: reduce ? 0 : 900 });
       [opts, kindEl].filter(Boolean).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 350, delay: reduce ? 0 : 1250 + i * 80 }));
       if (reduce) { inner.style.transform = "rotateY(180deg)"; await anim(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 }).finished; }
@@ -207,6 +211,7 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
         card.getAnimations().forEach((a) => { if (a.commitStyles) a.commitStyles(); a.cancel(); });
       }
       card.classList.add("lit");
+      stack.style.overflowY = "";
       startSway(); busy = false;
     })();
 
@@ -226,21 +231,27 @@ export function pickSteps(then, { first = false, ui = null } = {}) {
         delete st.ms[p];
         if (remove) log("pick_remove", p);
       }
+      let clearing = null;
+      const unfrost = (ms) => clearing || (clearing = anim(shade, [{ opacity: 1, backdropFilter: FROST, webkitBackdropFilter: FROST }, { opacity: 0, backdropFilter: FROST0, webkitBackdropFilter: FROST0 }], { duration: ms, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }));
       sway && sway.cancel(); sway = null;
+      stack.style.overflowY = "visible";   // never clip the card as it flies down to the deck or drops away
       card.classList.remove("lit");
       [done, later, opts, kindEl, note].filter(Boolean).forEach((el) => anim(el, [{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 200 }));
       if (reduce) await anim(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished;
       else if (kept && deckEl) {
         await anim(inner, [{ transform: "rotateY(180deg)" }, { transform: "rotateY(360deg)" }], { duration: 480, easing: CARD }).finished;
-        const c = card.getBoundingClientRect(), d = deckEl.getBoundingClientRect();
-        card.style.transformOrigin = "0 0";
-        await anim(card, [{ transform: "none" }, { transform: `translate(${d.left - c.left}px, ${d.top - c.top}px) scale(${d.width / c.width}, ${d.height / c.height}) rotate(4deg)` }],
+        // It shrinks evenly (never squashed) and lands exactly where and at the angle its spot in the pile has.
+        const c = card.getBoundingClientRect(), d = deckEl.getBoundingClientRect(), s = d.width / c.width;
+        const [a, x, y] = PILE[st.picked.indexOf(p) % PILE.length];
+        card.style.transformOrigin = "50% 50%";
+        unfrost(560);   // the page clears while the card flies, so it lands on a sharp deck, never a blurred one
+        await anim(card, [{ transform: "none" }, { transform: `translate(${d.left + d.width / 2 - c.left - c.width / 2 + x}px, ${d.top + d.height / 2 - c.top - c.height / 2 + y}px) rotate(${a}deg) scale(${s})` }],
           { duration: 560, easing: "cubic-bezier(.5,0,.2,1)" }).finished;
         card.style.visibility = "hidden";
-      } else await anim(card, [{ transform: "none" }, { transform: "translateY(110vh) rotate(6deg)" }], { duration: 500, easing: "cubic-bezier(.5,0,.75,0)" }).finished;
+      } else await (unfrost(500), anim(card, [{ transform: "none" }, { transform: "translateY(110vh) rotate(6deg)" }], { duration: 500, easing: "cubic-bezier(.5,0,.75,0)" })).finished;
       if (!reduce) anim(glow, [{ opacity: getComputedStyle(glow).opacity }, { opacity: 0, transform: "translateY(120px)" }], { duration: 450 });
       after(kept && !reduce);
-      await anim(shade, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).finished;
+      await unfrost(350).finished;
       host.remove();
     }
   }
