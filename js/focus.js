@@ -16,6 +16,8 @@ import * as ideas from "./photo-ideas.js";
 import * as later from "./later.js";
 import { openSheet } from "./ui.js";
 import { log } from "./tester.js";
+import { firstRecap } from "./levels.js";
+import { windowAt } from "./firstday.js";
 
 // What each mindset is called as a focus, short enough to sit over the fan ("Better sleep · week 2").
 export const TITLE = {
@@ -49,22 +51,29 @@ export function choices() {
   });
 }
 const same = (a, b) => !!a && !!b && a.p === b.p && (a.m || null) === (b.m || null);
-// Saved as focus: { p, m, p2, m2, from }. from is the Monday of the week it was picked; keeping the same focus keeps it.
-// When a new focus starts counting. Changed at the Sunday recap: next Monday. Picked Thursday to Sunday (proposed to
-// alex 2026-12-03, built on "build the whole thing" 2026-12-04): its cards start straight away, but the fan counts
-// from Monday, so a short week never looks like falling behind. Monday to Wednesday: this week is week 1.
+// Saved as focus: { p, m, p2, m2, from, at }. from is the Monday it counts from, at the day it was picked; keeping the
+// same focus keeps both.
+// alex 2026-12-05 ("it should always end on the upcoming sunday"): whatever day it's picked, the focus's first week is
+// this week, ending on the coming Sunday with its weekly recap (js/wrapped.js; a Friday to Sunday start gets a short
+// one). Only a change at the Sunday recap waits for the next Monday.
 export function startFor(from, k = dayKey()) {
-  if (from === "dev") return monday(k);   // Dev tools: any day, this week (alex 2026-12-04)
-  const dow = keyDate(k).getDay();
-  if (from === "recap" || dow === 0 || dow >= 4) return monday(addDays(k, from === "recap" ? 1 : 7 - ((dow + 6) % 7)));
+  if (from === "recap") return monday(addDays(k, 1));
   return monday(k);
 }
-// Before the week it counts from: "from Monday", and the cards done so far are a head start, with no "of 4".
+// A focus changed at the Sunday recap, on that Sunday night: "from Monday".
 export const early = (k = dayKey()) => { const f = get(); return !!(f && f.from && k < f.from); };
+// A first week picked Friday to Sunday can't reach four, so it says "2 this week" with no "of 4" and no shine.
+export const shortWeek = (k = dayKey()) => {
+  const f = get();
+  if (early(k)) return true;
+  return !!(f && typeof f.at === "string" && monday(f.at) === monday(k) && f.from === monday(k) && 7 - ((keyDate(f.at).getDay() + 6) % 7) < GOAL);
+};
 export function set(main, second, from = "ask") {
   const s = store.get(), was = s.focus;
   const keep = was && same(was, main);
-  s.focus = { p: main.p, m: main.m || null, from: keep ? was.from : startFor(from) };
+  // Setup after 8pm: day one is tomorrow (js/firstday.js), so a late Sunday sign-up starts with next week.
+  const k = from === "setup" && windowAt() === "late" ? addDays(dayKey(), 1) : dayKey();
+  s.focus = { p: main.p, m: main.m || null, from: keep ? was.from : startFor(from, k), at: keep && was.at ? was.at : k };
   if (second && !same(second, main)) { s.focus.p2 = second.p; s.focus.m2 = second.m || null; }
   s.seen = s.seen || {}; s.seen.focus = 1;
   store.save();
@@ -86,13 +95,20 @@ export function week(k = dayKey()) {
 }
 export const count = (k = dayKey()) => week(k).filter((d) => d.done).length;
 export const GOAL = 4;
-export const countWords = (n, k = dayKey()) => (early(k) ? `${n} this week` : n >= GOAL ? h("b", null, `${n} this week`) : `${n} of ${GOAL} this week`);
+export const countWords = (n, k = dayKey()) => (shortWeek(k) ? `${n} this week` : n >= GOAL ? h("b", null, `${n} this week`) : `${n} of ${GOAL} this week`);
 
 // ---------- Picking the focus ----------
 // One sheet: their mindsets as rows. The first tap is the focus, a second row adds "a little of" another; tapping a
 // picked row lets it go. "Start my week" once there's a focus. first: someone already using Daydeck, asked once.
 // The picker (C3, alex 2026-12-03): the week's fan above, a quiet list of small cards (dashed until picked), one
 // button. Built once and used in a sheet (home, the Sunday recap) and as a setup screen. done() runs once one's set.
+// Setup's last line (alex 2026-12-04/05: "the cards dealt will focus on ____", then at the end of the week a look back
+// to realign). The week always ends on the coming Sunday, with its recap.
+function setupNote(name, k = dayKey()) {
+  const when = firstRecap({ started: windowAt() === "late" ? addDays(k, 1) : k });
+  return [name ? "Your cards will focus on " : "Pick one and your cards will focus on it. ", name ? h("strong", null, name) : null, name ? ". " : "",
+    `${!when ? "On Sunday" : /^Sunday/.test(when) && keyDate(k).getDay() === 0 && windowAt() !== "late" ? "Tonight" : `On ${when}`}, look back at your week and choose what matters next.`];
+}
 export function panel({ why = "ask", done } = {}) {
   const all = choices();
   const was = get();
@@ -116,19 +132,26 @@ export function panel({ why = "ask", done } = {}) {
         h("span.fo-words", null, h("span.fo-line", null, c.m ? TITLE[c.m] || c.m : c.p), h("small", null, c.m ? c.line : "The whole pillar")),
         isMain ? h("span.fo-tag", null, "Focus") : isTwo ? h("span.fo-tag", null, "A little") : null);
     }));
-    const t = main ? title(main) : "Your focus";
+    const t = main ? title(main) : "This week";
     const keepIt = !!main && !!was && same(main, was);
     pt.replaceChildren(t, h("span", null, keepIt ? ` · week ${weekNo(why === "recap" ? addDays(dayKey(), 1) : dayKey())}` : startFor(why) > dayKey() ? " · from Monday" : " · week 1"));
     go.textContent = !main ? "Pick a focus" : why === "recap" && was && same(main, was) && same(second, was.p2 ? { p: was.p2, m: was.m2 } : null) === !!was.p2 ? `Keep ${t}` : `Focus on ${t}`;
     go.setAttribute("aria-disabled", String(!main));
+    // A second, smaller focus is there if they want it (alex 2026-12-03); said once the first is picked. The line keeps
+    // its room from the start so nothing below it moves.
+    hint.textContent = !main ? "Tap one to make it your focus." : second ? `Your cards will lean a little to ${title(second)} too.` : all.length > 1 ? "Tap another for a little of it too." : "";
+    if (why === "setup") note.replaceChildren(...setupNote(main && t));
   };
+  const hint = h("p.note.fo-hint");
+  const note = h("p.fo-sub.fo-end");
   draw();
-  const body = h("div.col.fo", { style: { gap: "16px" } },
-    h("h2", null, why === "recap" ? "Your focus next week" : "Your focus this week"),
-    h("div.fo-prev", null, pt, pf),
-    h("p.fo-sub", null, "Two of your three cards each morning will be for it."),
-    rows,
-    h("p.note.fo-note", null, why === "recap" ? "Keep it or change it. You can change it again next Sunday." : "You can change it every Sunday, after your weekly recap."));
+  const setup = why === "setup";
+  const body = h(`div.col.fo${setup ? ".fo-setup" : ""}`, { style: { gap: setup ? "0" : "16px" } },
+    h("h2", null, why === "recap" ? "Your focus next week" : setup ? "What's your focus this week?" : "Your focus this week"),
+    h("div.fo-prev", null, pt, pf, h("small.fo-fill", null, "Each card you do fills one in.")),
+    setup ? null : h("p.fo-sub", null, "Two of your three cards each morning will be for it."),
+    h("div.col", { style: { gap: "8px" } }, rows, hint),
+    setup ? note : h("p.note.fo-note", null, why === "recap" ? "Keep it or change it. You can change it again next Sunday." : "You can change it every Sunday, after your weekly recap."));
   return { body, go, ok: all.length > 0 };
 }
 export function pick({ why = "ask", onDone } = {}) {
@@ -373,7 +396,7 @@ export function flyIn({ lifter, fa, k = dayKey(), tops, onLanded, onDone }) {
     const cnt = n + 1, lab = fa.querySelector(".fa-l");
     setTimeout(() => { lab.replaceChildren(countWords(cnt)); lab.getAnimations().forEach((a) => a.cancel()); lab.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 }); }, 140);
     // The fourth card: one shine runs across the four silver cards.
-    if (cnt === GOAL && !early(k)) setTimeout(() => [...fan.children].slice(0, GOAL).forEach((c, j) => { const sw = h("i.shw", null, h("i.sh")); c.append(sw);
+    if (cnt === GOAL && !shortWeek(k)) setTimeout(() => [...fan.children].slice(0, GOAL).forEach((c, j) => { const sw = h("i.shw", null, h("i.sh")); c.append(sw);
       sw.firstChild.animate([{ transform: "translateX(-80%)" }, { transform: "translateX(80%)" }], { duration: 700, delay: j * 90, easing: "ease-in-out", fill: "forwards" }).finished.then(() => sw.remove()); }), 320);
     log("fan_land", { n: cnt });
     onLanded && onLanded();

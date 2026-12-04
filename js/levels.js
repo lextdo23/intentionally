@@ -110,7 +110,9 @@ export const UNLOCKS = [
 // The weekly recap's first Sunday (the first one from day 7), in words, until a recap has been seen; else "".
 export function firstRecap(st = store.get()) {
   if (!st.started || Object.keys((st.wrap || {}).seen || {}).length) return "";
-  const d = new Date(st.started + "T12:00"); d.setDate(d.getDate() + 6);
+  // The Sunday that ends the week they started in, however short (alex 2026-12-05: "it should always end on the
+  // upcoming sunday").
+  const d = new Date(st.started + "T12:00");
   while (d.getDay() !== 0) d.setDate(d.getDate() + 1);
   return d.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "short" });
 }

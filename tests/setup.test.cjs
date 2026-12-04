@@ -51,7 +51,11 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     for (const n of ["Friends", "Rest", "Work and study"]) await pickOne(p, n);
     await btn(p, "Next").click(); await p.waitForTimeout(450);
     // The week's focus, straight after the pillars: picking one names the button.
+    await shot(p, "2c-focus");
     await p.locator(".fo-row").first().click({ force: true });
+    await shot(p, "2d-focus-picked");
+    await p.locator(".fo-row").nth(1).click({ force: true });
+    await shot(p, "2e-focus-two");
     await btn(p, "Focus on").click(); await p.waitForTimeout(450);
   };
 

@@ -45,7 +45,7 @@ const { serve, checker } = require("./helpers.cjs");
   check(r.before === 2 && r.after === 3 && r.l1give === 2 && r.again === 2, "someone already past level 1 keeps their level (given the 2 points back, once)");
   check(r.newGive === 0, "someone still on level 1 takes the new 6");
   check(r.friendsBefore && r.friendsAfter && r.friendsStrict && !r.daysStill, "Friends is open at level 1 for everyone (even with Dev tools' Real levels), and nothing else is");
-  check(r.first === "Sunday 6 Dec", "the weekly recap's first Sunday is the first from day 7 (" + r.first + ")");
+  check(r.first === "Sunday 29 Nov", "the weekly recap's first Sunday ends the week they started in, however short (" + r.first + ")");
   check(r.steps.join("|") === "Your daily card|Your days|Weekly recap|Cards and Looks shelf|Make your own card|Something new", "Your levels names every level");
   check(!r.crumbs1 && r.crumbs2, "Crumbs is offered after the second evening, not before (the times question takes the third)");
   check(!r.invite1 && r.invite2, "the tester invite waits for the second evening");
@@ -60,7 +60,7 @@ const { serve, checker } = require("./helpers.cjs");
   const page = await p.evaluate(() => ({ lines: document.querySelectorAll(".lp-step:not(.hide) .lp-d").length, steps: document.querySelectorAll(".lp-step:not(.hide)").length,
     text: document.getElementById("levels").textContent }));
   check(page.lines === page.steps, "every level on the page says what it opens, even ones not open yet");
-  check(/Your first one is Sunday 6 Dec/.test(page.text), "the weekly recap's step says when the first one comes");
+  check(/Your first one is Sunday 29 Nov/.test(page.text), "the weekly recap's step says when the first one comes");
   check(!/Always open/.test(page.text), "no \"Always open\" line");
   check(!errors.length, "no errors on the page" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
