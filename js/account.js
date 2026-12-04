@@ -537,7 +537,19 @@ export async function signOut() {
 export async function deleteAccount() {
   await tidyUp();
   const r = await api("/a/delete", {});
-  if (r.ok) { forgetSignIn(); slots.release(); log("account_delete"); }   // the days stay on this phone, with no account
+  if (!r.ok) return r;
+  log("account_delete");
+  // Deleting the account also clears it off this phone (alex 2026-12-04: "it should take them back to the start of the
+  // flow"): its days, photos and picture go, and the app reloads at the start of setup. Other accounts set aside on
+  // this phone, tester mode and notification settings are untouched.
+  if (sandbox.on()) { forgetSignIn(); return r; }
+  store.freeze();
+  const photoStore = slots.photoDB();
+  me = {}; keep();
+  forgetSignIn();
+  slots.fresh();
+  try { indexedDB.deleteDatabase(photoStore); } catch { /* none */ }   // finishes as the page reloads
+  location.reload();
   return r;
 }
 
@@ -585,7 +597,7 @@ export function settingsSection(group, linkRow, redraw, syncStatus) {
         h("div.set-line", { "aria-hidden": "true" }), h("div.set-row", null, h("span.set-label", null, "Email"), h("span.set-value", null, u.email || "")),
         h("div.set-line", { "aria-hidden": "true" }), h("button.set-row", { onclick: async () => { await signOut(); again(); } }, h("span.set-label", null, "Sign out")),
         h("div.set-line", { "aria-hidden": "true" }), del),
-      h("p.set-foot", null, "Your days back up whenever you're online. Signing out keeps this phone's days; deleting your account erases your backup."));
+      h("p.set-foot", null, "Your days back up whenever you're online. Signing out keeps your days on this phone for when you sign back in; deleting your account erases them here and in your backup."));
   }, { label: "Your account" }); }
   head.append(h("span.set-chev", { "aria-hidden": "true", style: { marginLeft: "auto" } }, "›"));
   return group(null, [head]);
