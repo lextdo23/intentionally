@@ -16,6 +16,8 @@ import * as ideas from "./photo-ideas.js";
 import * as later from "./later.js";
 import { openSheet } from "./ui.js";
 import { log } from "./tester.js";
+import { firstRecap } from "./levels.js";
+import { windowAt } from "./firstday.js";
 
 // What each mindset is called as a focus, short enough to sit over the fan ("Better sleep · week 2").
 export const TITLE = {
@@ -93,6 +95,15 @@ export const countWords = (n, k = dayKey()) => (early(k) ? `${n} this week` : n 
 // picked row lets it go. "Start my week" once there's a focus. first: someone already using Daydeck, asked once.
 // The picker (C3, alex 2026-12-03): the week's fan above, a quiet list of small cards (dashed until picked), one
 // button. Built once and used in a sheet (home, the Sunday recap) and as a setup screen. done() runs once one's set.
+// Setup's note (alex 2026-12-04, "in the set-up users need to choose what to focus on for the week"): new people
+// have no recap yet, so it names the Sunday of their first one, and a Thursday to Sunday start says the week counts
+// from Monday (its cards still start straight away, as Your deck is ready says).
+function setupNote(k = dayKey()) {
+  const start = windowAt() === "late" ? addDays(k, 1) : k;
+  const when = firstRecap({ started: start });
+  const early = startFor("setup", k) > k ? "The week counts from Monday. " : "";
+  return `${early}You can change it after your first weekly recap${when ? `, on ${when}` : ""}.`;
+}
 export function panel({ why = "ask", done } = {}) {
   const all = choices();
   const was = get();
@@ -116,19 +127,24 @@ export function panel({ why = "ask", done } = {}) {
         h("span.fo-words", null, h("span.fo-line", null, c.m ? TITLE[c.m] || c.m : c.p), h("small", null, c.m ? c.line : "The whole pillar")),
         isMain ? h("span.fo-tag", null, "Focus") : isTwo ? h("span.fo-tag", null, "A little") : null);
     }));
-    const t = main ? title(main) : "Your focus";
+    const t = main ? title(main) : "This week";
     const keepIt = !!main && !!was && same(main, was);
     pt.replaceChildren(t, h("span", null, keepIt ? ` · week ${weekNo(why === "recap" ? addDays(dayKey(), 1) : dayKey())}` : startFor(why) > dayKey() ? " · from Monday" : " · week 1"));
     go.textContent = !main ? "Pick a focus" : why === "recap" && was && same(main, was) && same(second, was.p2 ? { p: was.p2, m: was.m2 } : null) === !!was.p2 ? `Keep ${t}` : `Focus on ${t}`;
     go.setAttribute("aria-disabled", String(!main));
+    // A second, smaller focus is there if they want it (alex 2026-12-03); said once the first is picked. The line keeps
+    // its room from the start so nothing below it moves.
+    hint.style.visibility = main && !second && all.length > 1 ? "visible" : "hidden";
   };
+  const hint = h("p.note.fo-hint", null, "Tap another for a little of it too.");
   draw();
+  const setup = why === "setup";
   const body = h("div.col.fo", { style: { gap: "16px" } },
-    h("h2", null, why === "recap" ? "Your focus next week" : "Your focus this week"),
-    h("div.fo-prev", null, pt, pf),
-    h("p.fo-sub", null, "Two of your three cards each morning will be for it."),
-    rows,
-    h("p.note.fo-note", null, why === "recap" ? "Keep it or change it. You can change it again next Sunday." : "You can change it every Sunday, after your weekly recap."));
+    h("h2", null, why === "recap" ? "Your focus next week" : setup ? "What's your focus this week?" : "Your focus this week"),
+    h("div.fo-prev", null, pt, pf, h("small.fo-fill", null, "Each card you do fills one in.")),
+    h("p.fo-sub", null, setup ? "Give it most of your time this week. Two of your three cards each morning will be for it." : "Two of your three cards each morning will be for it."),
+    h("div.col", { style: { gap: "8px" } }, rows, hint),
+    h("p.note.fo-note", null, why === "recap" ? "Keep it or change it. You can change it again next Sunday." : setup ? setupNote() : "You can change it every Sunday, after your weekly recap."));
   return { body, go, ok: all.length > 0 };
 }
 export function pick({ why = "ask", onDone } = {}) {

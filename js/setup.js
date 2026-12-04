@@ -256,8 +256,10 @@ function deckReady() {
   });
   // After 8pm the first card comes tomorrow morning (js/firstday.js), so the screen says so and the button is just Okay.
   const late = firstday.noCard();
+  // The week's focus picked a moment ago: what it does each morning, said once more as the deck lands.
+  const fo = focus.on() ? h("p.acct-text", null, "Two of your three cards each morning are for ", h("strong", null, focus.title(focus.get())), ".") : null;
   const text = h("div.dr-text", null, h("h1.acct-title", null, "Your deck is ready"),
-    h("p.acct-text", null, `${count} cards for `, ...and(names), "."), late ? h("p.acct-text", null, firstday.TOMORROW) : null);
+    h("p.acct-text", null, `${count} cards for `, ...and(names), "."), fo, late ? h("p.acct-text", null, firstday.TOMORROW) : null);
   const go = h("button.btn-main", { onclick: () => done() }, late ? "Okay" : "Start your first day");
   const el = h("div.acct-screen.setup-deck", { role: "group", "aria-label": `Your deck is ready. ${count} cards for ${names.join(", ")}.` },
     h("div.dr-holder", null, glow, stage), text, h("div.acct-bottom", null, go));
