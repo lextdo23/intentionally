@@ -188,7 +188,9 @@ const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Beare
 // deleted so @test can be made again fresh. Only accounts with these names made before the cutoff are deleted (exactly
 // as Delete account would), and the hold on their names is lifted, so the new @test made afterwards is never touched.
 // Safe to leave in or take out once it has run.
-const PURGE = { names: ["test", "test2"], before: Date.parse("2026-12-04T01:15:00Z") };
+// Moved to 01:29 UTC (alex 2026-12-04): the @test made at about 01:25 picked up the same copy again from the phone
+// (the phone's data had no owner yet), so it goes too; the next @test is made after this deploys, on a cleared phone.
+const PURGE = { names: ["test", "test2"], before: Date.parse("2026-12-04T01:29:00Z") };
 let purged = null;
 async function purgeOnce(b, env) {
   for (const id of await b.purgeOld(PURGE.names, PURGE.before)) {

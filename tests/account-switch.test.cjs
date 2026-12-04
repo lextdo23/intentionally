@@ -116,6 +116,25 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   check(s.tester && s.tester.code === "T-ABCD", "tester mode stays with the phone");
   check(await p.evaluate(() => !!localStorage.getItem("daydeck-saved:test@example.com")), "the test account set aside on the phone is untouched");
 
+  // ---- A sign-in that ended on its own (an account deleted elsewhere): its picture never shows in sign-up or carries on ----
+  await p.evaluate(([k]) => {
+    localStorage.setItem("daydeck-owner", "gone@example.com");
+    localStorage.setItem("daydeck-account", JSON.stringify({ pic: { kind: "little", id: "cat" } }));
+    localStorage.setItem("daydeck", JSON.stringify({ v: 1, started: k, days: { [k]: { mood: 3, note: "gone's words" } }, seen: { setup: 1, note: "sleep", testInvite: 1, notifCard: 1 } }));
+  }, [day(4)]);
+  await p.reload(); await settle();
+  await p.evaluate(async () => { (await import("./js/account.js")).openSignup(() => {}); });
+  a = await acct();
+  check(!a.pic, "the sign-up doesn't offer the old account's picture");
+  who.next = "u2";
+  await p.evaluate(async () => { const a = await import("./js/account.js"); await a.signIn(); });
+  await settle();
+  s = await S(); a = await acct();
+  check(a.user && a.user.username === "test" && (!a.pic || a.pic.id !== "cat"), "signing in to another account doesn't take the old picture");
+  check(!s.days || !s.days[day(4)], "or the old account's days");
+  const gone = await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck-saved:gone@example.com")));
+  check(gone && gone.pic && gone.pic.id === "cat" && /gone's words/.test(gone.keys.daydeck), "both are set aside for that account instead");
+
   // ---- Delete everything clears every account kept on the phone ----
   await p.evaluate(async () => { await (await import("./js/photos.js")).wipe(); });
   check(await p.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith("daydeck-saved:")) && !localStorage.getItem("daydeck-owner")), "Delete everything removes the accounts set aside too");

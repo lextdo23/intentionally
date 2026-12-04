@@ -62,7 +62,7 @@ export async function raw(path, { method = "GET", body, type } = {}) {
   } catch { return null; }
 }
 // This phone was emptied (Start again, Delete everything): sign out here only; the account and its backup stay.
-export function forgetHere() { forgetSignIn(); }
+export function forgetHere() { delete me.pic; delete me.oldPic; delete me.email; forgetSignIn(); }   // the picture goes with everything else
 
 // ---------------- One phone, more than one account (js/slots.js, alex 2026-12-04) ----------------
 // Just after signing up or in. If this phone holds another account's things, they're set aside on the phone, this
@@ -76,10 +76,12 @@ function arrive(created) {
   const email = String((me.user || {}).email || "").trim().toLowerCase();
   if (!email) return "";
   const was = slots.owner();
-  if (was === email) return "";
+  const old = me.oldPic || null;
+  delete me.oldPic; keep();
+  if (was === email) { if (!me.pic && old) { me.pic = old; keep(); } return ""; }   // the same account back: its picture too
   if (!was && (slots.hasDays() || !slots.hasSaved(email))) { slots.claim(email); return ""; }
-  const pic = me.pic || null;
-  if (was) { if (!slots.setAside(was, { pic: created ? null : pic })) { delete me.token; delete me.user; keep(); return "full"; } }
+  const pic = old || (created ? null : me.pic) || null;
+  if (was) { if (!slots.setAside(was, { pic })) { delete me.token; delete me.user; me.oldPic = old; keep(); return "full"; } }
   else slots.fresh();
   const back = slots.bringBack(email);
   if (back && back.pic) me.pic = back.pic; else if (!created) delete me.pic;
@@ -245,6 +247,10 @@ export function openSignup(onDone, { from = "start" } = {}) {
 // First-time setup (js/setup.js) uses the same layer and the same slide for every screen, so it all feels like one.
 export function openLayer(onDone, label) {
   if (layer) return false;
+  // Signed out, any picture still here belongs to whoever was signed in before (a sign-in that ended on its own, or an
+  // account deleted elsewhere): it's kept out of sight, so the sign-up never offers it, and goes back with that
+  // account's things if another account signs in (arrive below). alex 2026-12-04: "my original profile picture is still there".
+  if (!me.token && me.pic && !sandbox.on()) { me.oldPic = me.pic; delete me.pic; keep(); }
   onDoneF = onDone; flow = { from: "start" }; part = null;
   layer = h("div", { id: "acct", role: "dialog", "aria-modal": "true", "aria-label": label });
   document.body.append(layer); document.body.classList.add("in-acct");
