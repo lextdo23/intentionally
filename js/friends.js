@@ -400,6 +400,10 @@ function body() {
     // People you may know, under the two buttons (alex 2026-11-28).
     if (suggest) parts.push(suggestions("tab", () => fScreen && fScreen.isConnected && drawFriends(fScreen)));
     if (!suggest || Date.now() - suggestAt > 60000) loadSuggest().then((r) => r && r.length && fScreen && fScreen.isConnected && !data.friends.length && drawFriends(fScreen));
+    // No friends yet, but alex's moments for everyone still show (alex 2026-12-04), under the way to add friends.
+    const list = moments.cachedFeed();
+    if (!list) moments.loadFeed().then((l) => l && l.length && fScreen && fScreen.isConnected && !data.friends.length && drawFriends(fScreen));
+    else if (list.length) parts.push(moments.feedList(list, { where: "tab", onPerson: openPerson, onChange: (m, gone) => { if (gone) again(); } }));
   }
   return h("div.fr-body", null, parts);
 }
@@ -675,12 +679,13 @@ export function openPerson(username) {
   const pg = page("", (redraw, close) => {
     if (err) return h("p.fr-msg", null, err);
     if (!person) return h("div.tab-empty", null, h("span.fr-ring", { role: "status", "aria-label": "Loading" }));
-    return profileBody(person, false, close, person.state === "friends" ? list : []);
-  }, { label: "Profile", right: () => person && person.state === "friends" ? iconBtn(ICON.more, "More", () => more(person, pg)) : h("span.fr-head-gap") });
+    return profileBody(person, false, close, person.state === "friends" || person.maker ? list : []);
+  }, { label: "Profile", right: () => person && (person.state === "friends" || person.maker) ? iconBtn(ICON.more, "More", () => more(person, pg)) : h("span.fr-head-gap") });
   account.call("/a/f/person?u=" + encodeURIComponent(username)).then((r) => {
     if (r.ok) { person = r.person; log("friend_profile", person.state === "friends" ? 1 : 0); } else err = r.error === "not_found" ? "This person isn't on Daydeck any more." : say(r);
     pg.refresh();
-    if (r.ok && person.state === "friends") moments.loadOf(username).then((m) => { list = m || []; pg.refresh(); });
+    // alex's profile (alex 2026-12-04): anyone sees the moments alex shared with everyone.
+    if (r.ok && (person.state === "friends" || person.maker)) moments.loadOf(username).then((m) => { list = m || []; pg.refresh(); });
   });
 }
 // The top of a profile, yours (You tab) or a friend's: picture, name, @username · friends, This season, moments.
@@ -696,22 +701,44 @@ function profileBody(p, isMe, close, list) {
     mine ? null : commonLine(p),
     p.season ? h("p.fr-season", null, h("span.fr-dim", null, "This season · "), p.season) : null,
   ];
+  const loading = () => h("div.tab-empty.small", null, h("span.fr-ring", { role: "status", "aria-label": "Loading" }));
   if (!mine && p.state !== "friends") {
     kids.push(h("div.fr-prof-btns", null, stateBtn(p, () => { close(); openPerson(p.username); })));
+    if (p.maker) {
+      // Not a friend of alex's: just the moments alex shared with everyone.
+      kids.push(h("h2.fr-sec-head.big", null, "Shared with everyone"));
+      const g = list && moments.grid(list, p);
+      kids.push(g || (list ? h("p.fr-note.left", null, "Nothing shared yet. When they share a moment, it'll show here.") : loading()));
+    }
     return h("div.fr-prof", null, kids);
   }
   const first = (p.name || "").split(" ")[0] || "@" + p.username;
+  if (mine ? data && data.me.maker : p.maker) {
+    // alex's own account (alex 2026-12-04): two tabs, Personal (friends only) and Everyone.
+    const tab = (v, label) => h("button", { type: "button", role: "tab", "aria-selected": String(profTab === v), onclick: () => { if (profTab === v) return; profTab = v; log("prof_tab", v === "all" ? 1 : 0); redrawYou(); pages.forEach((x) => x.refresh && x.refresh()); } }, label);
+    kids.push(h("div.seg.fr-prof-tabs", { role: "tablist", "aria-label": "Moments" }, tab("personal", "Personal"), tab("all", "Everyone")));
+    const part = list && list.filter((m) => (m.aud === "all") === (profTab === "all"));
+    const g = part && moments.grid(part, { ...p, mine });
+    if (g) kids.push(g);
+    else if (part) kids.push(h("p.fr-note.left", null, profTab === "all"
+      ? (mine ? "Moments you share with everyone will show here. Everyone on Daydeck sees them." : "Nothing shared with everyone yet.")
+      : (mine ? "Moments you share with friends will show here." : "Nothing shared yet. When they share a moment, it'll show here.")));
+    else kids.push(loading());
+    return h("div.fr-prof", null, kids);
+  }
   kids.push(h("h2.fr-sec-head.big", null, mine ? "What you've shared" : `${first}'s moments`));
   const g = list && moments.grid(list, { ...p, mine });
   if (g) kids.push(g);
   else if (list) kids.push(h("p.fr-note.left", null, mine ? "Moments you share with friends will show here." : "Nothing shared yet. When they share a moment, it'll show here."));
-  else kids.push(h("div.tab-empty.small", null, h("span.fr-ring", { role: "status", "aria-label": "Loading" })));
+  else kids.push(loading());
   return h("div.fr-prof", null, kids);
 }
+// Which tab alex's profile shows (Personal or Everyone), kept while the app is open.
+let profTab = "personal";
 // The ••• menu: hide their moments, remove friend, report, block (all quiet).
 function more(p, pg) {
   openSheet((panel, close) => {
-    panel.append(h("h2", null, shown(p)),
+    panel.append(...[h("h2", null, shown(p)),
       h("button.btn-soft.fr-sheet-btn", { type: "button", onclick: async () => {
         close("pick");
         const r = await account.call("/a/f/hide", { username: p.username, undo: !!p.hidden });
@@ -719,10 +746,10 @@ function more(p, pg) {
         log(p.hidden ? "unhide" : "hide", 1); p.hidden = !p.hidden; moments.resetFeed(); again();
         note(p.hidden ? `You won't see ${shown(p)}'s moments in your feed. They aren't told.` : `${shown(p)}'s moments are back in your feed.`);
       } }, p.hidden ? "Show their moments" : "Hide their moments"),
-      h("button.btn-soft.fr-sheet-btn.danger", { type: "button", onclick: () => { close("pick"); setTimeout(() => sure(p, "remove", pg), 300); } }, "Remove friend"),
+      p.state === "friends" ? h("button.btn-soft.fr-sheet-btn.danger", { type: "button", onclick: () => { close("pick"); setTimeout(() => sure(p, "remove", pg), 300); } }, "Remove friend") : null,
       h("button.btn-soft.fr-sheet-btn", { type: "button", onclick: () => { close("pick"); setTimeout(() => openReport({ person: p, pg }), 300); } }, `Report @${p.username}`),
       h("button.btn-soft.fr-sheet-btn.danger", { type: "button", onclick: () => { close("pick"); setTimeout(() => sure(p, "block", pg), 300); } }, `Block @${p.username}`),
-      h("button.btn-quiet", { type: "button", onclick: () => close("cancel") }, "Cancel"));
+      h("button.btn-quiet", { type: "button", onclick: () => close("cancel") }, "Cancel")].filter(Boolean));
   }, { label: "More" });
 }
 function sure(p, what, pg) {
