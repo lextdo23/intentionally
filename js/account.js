@@ -13,11 +13,15 @@ import { openSheet, roundBtn } from "./ui.js";
 import { log, SERVICE } from "./tester.js";
 import { clean } from "./photos.js";
 import * as sandbox from "./sandbox.js";
+import * as slots from "./slots.js";
+import * as store from "./store.js";
 
 const KEY = "daydeck-account";
 let me = read();
 function read() { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 function keep() { try { localStorage.setItem(KEY, JSON.stringify(me)); } catch { /* storage full or blocked */ } }
+// Phones signed in before each account's things had an owner (js/slots.js): what's here belongs to that account.
+if (me.token && me.user && me.user.email && !slots.owner() && !sandbox.on()) slots.claim(me.user.email);
 
 export const signedIn = () => !!me.token;
 export const user = () => me.user || null;
@@ -59,6 +63,33 @@ export async function raw(path, { method = "GET", body, type } = {}) {
 }
 // This phone was emptied (Start again, Delete everything): sign out here only; the account and its backup stay.
 export function forgetHere() { forgetSignIn(); }
+
+// ---------------- One phone, more than one account (js/slots.js, alex 2026-12-04) ----------------
+// Just after signing up or in. If this phone holds another account's things, they're set aside on the phone, this
+// account's own come back if it was here before (else it starts empty and its backup comes down), and the app
+// reloads so every part of it starts from the right data. A phone used without an account keeps its days and they
+// join this account, as before. created: a brand-new account, which keeps the picture just picked for it.
+// Answers "reload" (the page is reloading), "full" (no room to set the other account aside: signed back out,
+// nothing changed) or "" (carry on).
+function arrive(created) {
+  if (sandbox.on()) return "";
+  const email = String((me.user || {}).email || "").trim().toLowerCase();
+  if (!email) return "";
+  const was = slots.owner();
+  if (was === email) return "";
+  if (!was && (slots.hasDays() || !slots.hasSaved(email))) { slots.claim(email); return ""; }
+  const pic = me.pic || null;
+  if (was) { if (!slots.setAside(was, { pic: created ? null : pic })) { delete me.token; delete me.user; keep(); return "full"; } }
+  else slots.fresh();
+  const back = slots.bringBack(email);
+  if (back && back.pic) me.pic = back.pic; else if (!created) delete me.pic;
+  if (!back) slots.claim(email);
+  delete me.passkeys; keep();
+  store.freeze();   // nothing may write the other account's days back on the way out
+  location.reload();
+  return "reload";
+}
+const FULL = "This phone is out of room to keep the other account's days aside. Free up some space and try again.";
 
 // Once when the app opens: is the sign-in still good? (Using it also keeps it going for another 180 days.)
 export async function refresh() {
@@ -424,6 +455,9 @@ function trouble(r, msg) {
 async function finished(r, btn, msg) {
   me.token = r.session; me.user = r.user; delete me.skip; keep();
   log("signup_done", r.created ? "new" : "back_in");
+  const how = arrive(!!r.created);
+  if (how === "reload") return;
+  if (how === "full") { msg.textContent = FULL; return; }
   tell("in");
   flow.made = r;
   if (r.created && flow.name) return saveName(btn, msg);
@@ -470,7 +504,12 @@ export async function signIn() {
   let cred;
   try { cred = await usePasskey(o.options); } catch { log("signin", "stopped"); return { error: "stopped" }; }
   const r = await api("/a/signin", { credential: cred });
-  if (r.ok) { me.token = r.session; me.user = r.user; delete me.skip; keep(); log("signin", "ok"); tell("in"); }
+  if (r.ok) {
+    me.token = r.session; me.user = r.user; delete me.skip; keep(); log("signin", "ok");
+    const how = arrive(false);
+    if (how === "full") return { error: "full" };
+    if (how !== "reload") tell("in");
+  }
   else log("signin", r.error || "failed");
   return r;
 }
@@ -479,15 +518,26 @@ export async function signIn() {
 const leaving = [];
 export const beforeLeaving = (f) => leaving.push(f);
 const tidyUp = async () => { for (const f of leaving) { try { await f(); } catch { /* the service tidies up itself too */ } } };
+// Signing out sets this account's days, photos and picture aside on the phone (js/slots.js), after one last backup,
+// and the app reloads empty, so the next person to sign in never sees them (alex 2026-12-04). Signing back in brings
+// them straight back.
 export async function signOut() {
   await tidyUp();
   await api("/a/signout", {});
-  forgetSignIn(); log("signout");
+  log("signout");
+  const email = String((me.user || {}).email || "").trim().toLowerCase();
+  const aside = !sandbox.on() && !!email && slots.setAside(slots.owner() || email, { pic: me.pic || null });
+  if (!aside) { forgetSignIn(); return; }   // no room: as before, this phone keeps showing its days
+  store.freeze();
+  delete me.pic; delete me.passkeys; delete me.email;
+  forgetSignIn();
+  slots.fresh();   // anything written while signing out starts clean too
+  location.reload();
 }
 export async function deleteAccount() {
   await tidyUp();
   const r = await api("/a/delete", {});
-  if (r.ok) { forgetSignIn(); log("account_delete"); }
+  if (r.ok) { forgetSignIn(); slots.release(); log("account_delete"); }   // the days stay on this phone, with no account
   return r;
 }
 

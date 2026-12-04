@@ -22,6 +22,7 @@ export function onSave(fn) { listeners.push(fn); }
 // copy back on the way out.
 let frozen = false;
 export function freeze() { frozen = true; }
+export const isFrozen = () => frozen;
 export function save() { if (frozen) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ } listeners.forEach((fn) => { try { fn(); } catch { /* never break saving */ } }); }
 // keepTester: "Start again" in test mode keeps someone testing (alex 2026-11-25: phones were quietly dropping out
 // of testing when reset). Delete everything and Restore don't use it: they deal with tester mode themselves.

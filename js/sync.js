@@ -141,6 +141,7 @@ const busy = () => ["in-flow", "in-ask", "in-acct"].some((c) => document.body.cl
 export function soon(ms = 4000) { clearTimeout(timer); if (account.signedIn()) timer = setTimeout(() => now(), ms); }
 export async function now() {
   if (!account.signedIn()) return { skipped: "signed_out" };
+  if (store.isFrozen()) return { skipped: "frozen" };   // the phone's data is being swapped (js/slots.js): never send it
   if (running) { again = true; return running; }
   if (busy()) { soon(5000); return { skipped: "busy" }; }
   running = run().finally(() => { running = null; if (again) { again = false; soon(1500); } });
@@ -191,6 +192,8 @@ export function start(changed) {
     if (what === "in") { meta = blank(); keepMeta(); now(); }        // signed up or in: send this phone's days, bring back the account's
     if (what === "out") { meta = blank(); keepMeta(); }               // signed out or deleted: this phone keeps its days
   });
+  // Signing out: one last backup first, even with a sheet open, so nothing set aside on the phone is missing from it.
+  account.beforeLeaving(async () => { if (running) await running.catch(() => {}); if (account.signedIn() && !store.isFrozen()) await run(); });
   addEventListener("online", () => soon(500));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") soon(800); else if (account.signedIn()) now(); });
   soon(1500);
