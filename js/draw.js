@@ -668,7 +668,7 @@ function spinner(el, rest, from = null) {
 // onPick(list) gets the picks ([] for "Not now"), onEnd() runs once it's all still.
 const SOFT = "cubic-bezier(.4,0,.2,1)";
 const HEAVY = ["Hard", "Drained me", "Not for me"];
-export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
+export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd, fly }) {
   const c = deck.card(id), el = lifter.querySelector(".home-card"), front = el.querySelector(".front");
   const rm = reduceMotion(), D = (ms) => (rm ? 0 : ms);
   document.body.classList.add("in-ask", "ask-open");   // ask-open hides the bottom pill until Done or Not now
@@ -791,6 +791,8 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
     // As it lands, everything else comes back with it (alex 2026-11-26): the level row, the bottom pill, and what goes
     // under the card. Before, the pill came back while the card was still moving and the rest only after the redraw.
     setTimeout(() => { document.body.classList.remove("ask-open", "in-ask"); onLand && onLand(); }, D(WAIT + MOVE * 0.85));
+    // With the week's fan on home (js/focus.js), the card doesn't settle: once it's home it flies on into the fan.
+    if (fly) { setTimeout(() => { document.body.classList.remove("in-ask"); fly(onEnd); }, D(WAIT + MOVE + 300)); return; }
     setTimeout(() => el.classList.add("did"), D(WAIT + MOVE + HOLD));
     setTimeout(() => { document.body.classList.remove("in-ask"); lifter.style.willChange = ""; onEnd(); }, D(WAIT + ALL + 100));
   };

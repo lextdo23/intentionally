@@ -3,6 +3,7 @@
 // 5 shape next week (keep one or two ideas), 6 your week on a card (full screen), 7 share it.
 // It's ready on Sunday once the day is ended (or any day after, for last week), and waits on home until opened.
 // Everything is worked out on this phone from what the person noted. Tester data gets choices and numbers only.
+import * as focus from "./focus.js";
 import { h, MOODS, MOOD_COL as MC, dayKey, keyDate, addDays, DAY_NAME, DAY_LETTER, MONTH, reduceMotion, LIFELINE, sleepMins, hoursWords, avg } from "./util.js";
 import * as store from "./store.js";
 import * as deck from "./deck.js";
@@ -342,6 +343,8 @@ export function openWrapped(w, onClose, opts = {}) {
     if (R) log("wrap_replay_end", all[i] ? all[i][0] : "");
     host.classList.add("closing"); setTimeout(() => host.remove(), reduceMotion() ? 0 : 350);
     document.body.classList.remove("in-wrap"); open = null;
+    // The week's focus (js/focus.js, alex 2026-12-03): the end of the week is where it's kept or changed.
+    if (counted && focus.choices().length) return setTimeout(() => focus.pick({ why: "recap", onDone: () => onClose && onClose() }), reduceMotion() ? 0 : 400);
     onClose && onClose();
   }
   // Tap the right of the screen for the next one, the left to go back; hold to pause a screen that moves on by itself.

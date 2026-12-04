@@ -16,7 +16,8 @@ import * as account from "./account.js";
 import { openSettings } from "./settings.js";
 import * as friends from "./friends.js";
 import * as moments from "./moments.js";
-import { ring, notYet, notYetLabel, closeNotYet } from "./path.js";
+import { ring, notYet, notYetLabel, closeNotYet, openLevels } from "./path.js";
+import * as levels from "./levels.js";
 
 const TABS = ["today", "friends", "you"];
 let nav = null, bubble = null, slot = null, tab = "today", screens = {}, onToday = null, todayAct = null, shareAct = null;
@@ -26,8 +27,37 @@ const svg = (w, paths, extra = {}) => h("svg", { width: w, height: w, viewBox: "
 const ICON = {
   today: () => svg(24, [["circle", { cx: "12", cy: "12", r: "4.5" }], ["path", { d: "M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" }]]),
   friends: () => svg(24, [["circle", { cx: "9", cy: "8.5", r: "3.3" }], ["circle", { cx: "17", cy: "9.5", r: "2.6" }], ["path", { d: "M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5" }], ["path", { d: "M15.5 14.6c2.6 0 4.6 1.6 5.5 4.4" }]]),
-  you: () => h("span.pill-you", null, account.picture(26)),
+  you: () => youIcon(),
 };
+// With the week's focus on home (js/focus.js, alex 2026-12-03), the level row leaves home: a ring round your picture
+// fills as you go, with a small white "Level 9" tag. Tap it for You, where the full level row lives.
+const RR = 18.25, RC = 2 * Math.PI * RR;
+let lv = null, lvWas = null;
+function youIcon() {
+  if (!lv) return h("span.pill-you", null, account.picture(26));
+  const arc = h("circle.arc", { cx: "20.5", cy: "20.5", r: String(RR), "stroke-dasharray": RC.toFixed(2), "stroke-dashoffset": (RC * (1 - lv.frac)).toFixed(2), transform: "rotate(-90 20.5 20.5)" });
+  return h("span.pill-you.lv", null,
+    h("svg.lv-ring", { width: "41", height: "41", viewBox: "0 0 41 41", fill: "none", "aria-hidden": "true" }, h("circle.tr", { cx: "20.5", cy: "20.5", r: String(RR) }), arc),
+    account.picture(26), h("b.lv-tag", { "aria-hidden": "true" }, `Level ${lv.level}`));
+}
+export function setLevel(L) {
+  const was = lv; lv = L ? { level: L.level, frac: L.frac } : null;
+  const you = nav && nav.querySelector('[data-tab="you"]'); if (!you) return;
+  if (!was || !lv || (was.level === lv.level && was.frac === lv.frac)) { you.replaceChildren(ICON.you()); return; }
+  // It fills from where it was; a new level fills the ring, then starts again from empty.
+  const el = ICON.you(), arc = el.querySelector(".arc"), tag = el.querySelector(".lv-tag");
+  const off = (f) => (RC * (1 - f)).toFixed(2);
+  arc.setAttribute("stroke-dashoffset", off(was.frac)); tag.textContent = `Level ${was.level}`;
+  you.replaceChildren(el);
+  if (reduce()) { arc.setAttribute("stroke-dashoffset", off(lv.frac)); tag.textContent = `Level ${lv.level}`; return; }
+  const glide = (f, ms) => arc.animate([{ strokeDashoffset: arc.getAttribute("stroke-dashoffset") }, { strokeDashoffset: off(f) }], { duration: ms, easing: "cubic-bezier(.4,0,.2,1)" }).finished.then(() => arc.setAttribute("stroke-dashoffset", off(f)));
+  setTimeout(() => {
+    if (lv.level > was.level) glide(1, 700).then(() => { tag.textContent = `Level ${lv.level}`; arc.setAttribute("stroke-dashoffset", off(0)); if (lv.frac > 0) glide(lv.frac, 700); });
+    else glide(lv.frac, 800);
+  }, 600);
+  void lvWas;
+}
+const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LABEL = { today: "Today", friends: "Friends", you: "You" };
 
 export const on = () => !!nav;
@@ -270,5 +300,13 @@ function drawYou() {
   const top = u ? friends.youTop(friendsOpen) : h("div.you-top", null,
     h("button.you-pic", { type: "button", "aria-label": "Change your picture", onclick: () => account.choosePicture(() => { drawYou(); mark(); }) }, account.picture(88)),
     h("div.you-who", null, h("span.you-name", null, "You"), h("button.btn-text", { type: "button", onclick: () => account.openSignup(() => { drawYou(); mark(); }, { from: "settings" }) }, "Make an account")));
-  screens.you.replaceChildren(h("div.tab-head", null, h("h1.big-title", { tabindex: "-1" }, "You"), gear), top);
+  // With the week's focus, the full level row lives here (the pill only has the ring).
+  let lvRow = null;
+  if (lv) {
+    const L = levels.level();
+    lvRow = h("button.lv-row.lv-tap.you-lv", { type: "button", "aria-label": `Level ${L.level}. Your levels`, onclick: () => openLevels(() => drawYou()) },
+      h("span.lv-num", null, `Level ${L.level}`), h("div.lv-track", { "aria-hidden": "true" }, h("div.lv-bar", null, h("i", { style: { width: `${Math.round(L.frac * 1000) / 10}%` } }))),
+      h("span.lv-next.on", null, `Next box at level ${L.level + 1}`));
+  }
+  screens.you.replaceChildren(h("div.tab-head", null, h("h1.big-title", { tabindex: "-1" }, "You"), gear), top, lvRow);
 }
