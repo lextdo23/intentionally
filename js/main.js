@@ -331,7 +331,8 @@ function render(moment) {
   const canDraw = !needAM && !ended && cardDue(k);
   // The week's focus (js/focus.js, alex 2026-12-03): the fan of the week's cards sits under Your days, the level row
   // moves onto the You picture in the pill, and once today's card is done a box takes its place.
-  const fo = focus.on();
+  // For everyone, focus or not (alex 2026-12-04: "no focus it still should show"); focus.on() only changes the fan's title.
+  const fo = true;
 
   // One main button, always in the same place: Start your day, Draw your card, End your day, then Change today.
   // Start your day and Draw your card each start from the card itself too (alex 2026-11-27): tap the face-down card.
@@ -517,7 +518,7 @@ function render(moment) {
   if (flown && box) { const tp = mid.querySelector(".stack-tops"); if (tp && !reduceMotion()) tp.animate([{ transform: "translateY(76px)" }, { transform: "translateY(76px)", offset: .45 }, { transform: "none" }], { duration: 1280, easing: "cubic-bezier(.2,.9,.25,1.12)" }); }
   flown = false;
   // Someone already using Daydeck who hasn't picked a focus: asked once a day, once home is quiet.
-  if (!fo && focus.askDue(k)) whenFree(() => { if (!focus.askDue(k)) return; focus.asked(k); focus.pick({ why: "ask", onDone: (yes) => { if (yes) render(); } }); });
+  if (!focus.on() && focus.askDue(k)) whenFree(() => { if (!focus.askDue(k)) return; focus.asked(k); focus.pick({ why: "ask", onDone: (yes) => { if (yes) render(); } }); });
   placeSun(t, ended);
   if (moment === "end" && crumbs.offerOK()) crumbsWhenFree();
   testBar();
