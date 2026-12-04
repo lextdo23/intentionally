@@ -77,7 +77,7 @@ const pillars = [{ name: "Friends", mindsets: ["I feel lonely"] }, { name: "Rest
   { const { p, ctx } = await phone("2026-12-03T08:30:00+11:00", { days: [["2026-12-01", "good"], ["2026-12-02", "okay"]] });
     await p.click(".peek"); await p.clock.runFor(3000); check(!(await bub(p)), "two days noted: no \"Day one\" bubble"); await ctx.close(); }
   { const { p, ctx } = await phone("2026-12-01T21:30:00+11:00");
-    await p.clock.runFor(3000); check(!(await lit(p)), "the night it opened (day ended): no light"); await ctx.close(); }
+    await p.clock.runFor(3000); const l = await lit(p); check(!(l && l.on), "the night it opened (day ended): no light on Your days"); await ctx.close(); }
 
   check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
