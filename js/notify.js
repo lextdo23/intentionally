@@ -150,7 +150,7 @@ export function recapTimes(s = store.get(), at = Date.now(), evenIfDone = false)
   const on = (day, hhmm) => { const [h, m] = hhmm.split(":").map(Number), x = keyDate(day); x.setHours(h, m, 0, 0); return x.getTime() + (h < 4 ? DAY : 0); };
   for (const w of [addDays(mon, -7), mon]) {
     const sun = addDays(w, 6), d = s.days[sun] || {};
-    if (dayOfUse(sun) < 7) continue;
+    if (sun < s.started) continue;   // from their first Sunday, however short that week (alex 2026-12-05)
     const noted = Array.from({ length: 7 }, (_, i) => s.days[addDays(w, i)]).some((x) => x && x.mood != null);
     out.push({ t: on(sun, n.pm.on ? n.pm.t : "19:00"), kind: "recap-sun", done: !!seen[w] || d.mood != null });
     out.push({ t: on(addDays(w, 7), n.am.on ? amTime(s) : "08:00"), kind: "recap-mon", done: !!seen[w] || !noted });

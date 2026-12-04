@@ -48,7 +48,9 @@ const week = (mood = 3, sunday = false) => {
   r = await times(base({ notify: { am: { on: false, t: "08:00" }, pm: { on: false, t: "21:00" }, card: { on: true } } }), at("2026-11-29T12:00:00"));
   check(show(r) === show([["recap-sun", "Sun 7:00 pm"], ["recap-mon", "Mon 8:00 am"]]), `nudges off: the recap still comes, always on (alex 2026-11-26) (${show(r)})`);
   r = await times(base({ started: "2026-11-25" }), at("2026-11-29T12:00:00"));
-  check(r.length === 0, "first week of use (no recap until day 7): no notifications");
+  check(r.some((x) => x[0] === "recap-sun"), "first week of use: the recap still comes on their first Sunday (alex 2026-12-05)");
+  r = await times(base({ started: "2026-11-30" }), at("2026-11-29T12:00:00"));
+  check(r.length === 0, "before they've started: no notifications");
   r = await times(base(), at("2026-11-30T07:00:00"));
   check(show(r[0]) === show(["recap-mon", "Mon 8:00 am"]), `Monday 7am, Sunday never ended: catch-up at 8am for last week (${show(r)})`);
   r = await times(base({ days: {} }), at("2026-11-29T12:00:00"));
