@@ -54,6 +54,7 @@ const same = (a, b) => !!a && !!b && a.p === b.p && (a.m || null) === (b.m || nu
 // alex 2026-12-03, built on "build the whole thing" 2026-12-04): its cards start straight away, but the fan counts
 // from Monday, so a short week never looks like falling behind. Monday to Wednesday: this week is week 1.
 export function startFor(from, k = dayKey()) {
+  if (from === "dev") return monday(k);   // Dev tools: any day, this week (alex 2026-12-04)
   const dow = keyDate(k).getDay();
   if (from === "recap" || dow === 0 || dow >= 4) return monday(addDays(k, from === "recap" ? 1 : 7 - ((dow + 6) % 7)));
   return monday(k);
@@ -172,7 +173,8 @@ export function fanEl(k = dayKey(), { hold = false, onOpen } = {}) {
   const fan = h("div.fan", { "aria-hidden": "false" }, [0, 1, 2, 3, 4, 5, 6].map((i) => spot(i, done[i], onOpen)));
   fan.setAttribute("aria-label", `${done.length} ${done.length === 1 ? "card" : "cards"} done this week`);
   return h("div.fa", null,
-    h("div.fa-t", null, title(f), h("span", null, early(k) ? "· from Monday" : `· week ${weekNo(k)}`)),
+    // With no focus picked it's just "This week" (alex 2026-12-04).
+    f && f.p ? h("div.fa-t", null, title(f), h("span", null, early(k) ? "· from Monday" : `· week ${weekNo(k)}`)) : h("div.fa-t", null, "This week"),
     fan,
     h("div.fa-l", null, countWords(done.length)));
 }
@@ -210,7 +212,7 @@ export function restBox(k = dayKey()) {
   return h("div.fbox.rest", { role: "group", "aria-label": "Rest day" },
     h("div.fb-top", null, h("div.fb-tag", null, "Rest day"), h("p.fb-act", null, "No card today")),
     h("div.fb-mid", null, moon, h("span", null, "Resting is part of the week too.")),
-    h("div.fb-bot", null, h("p", null, title(get())), h("b", null, "Back tomorrow")));
+    h("div.fb-bot", null, h("p", null, on() ? title(get()) : "This week"), h("b", null, "Back tomorrow")));
 }
 export function boxEl(k = dayKey(), { fresh = false, develop = false, onCam } = {}) {
   const b = boxFor(k); if (!b) return null;

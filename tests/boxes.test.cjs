@@ -25,9 +25,9 @@ const SHOTS = process.env.SHOTS;
   }, k);
   await p.reload(); await p.waitForTimeout(900);
   // Everyone starts again at level 1 (alex 2026-11-18): old points are set aside once, and no boxes are owed for them.
-  check(/Level 1/.test(await p.locator(".lv-num").innerText()) && await p.locator(".box-row").count() === 0, "an existing user starts again at level 1, with no boxes owed");
+  check(/Level 1/.test(await p.locator("#pill .lv-tag").innerText()) && await p.locator(".box-row").count() === 0, "an existing user starts again at level 1, with no boxes owed");
   await p.reload(); await p.waitForTimeout(700);
-  check(/Level 1/.test(await p.locator(".lv-num").innerText()), "the reset happens only once and stays");
+  check(/Level 1/.test(await p.locator("#pill .lv-tag").innerText()), "the reset happens only once and stays");
   // From here, pretend the points were earned after the reset, to get two boxes.
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("daydeck")); s.levels.base = 0; s.levels.seen = 3; localStorage.setItem("daydeck", JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(900);
@@ -35,7 +35,10 @@ const SHOTS = process.env.SHOTS;
 
   const row = p.locator(".box-row");
   check(await row.count() === 1 && /2 new boxes are waiting/.test(await row.innerText()), "home says two boxes are waiting");
-  check(/Next box at level/.test(await p.locator(".lv-next").innerText()), "the level row says box, not pack");
+  // The level row lives on You (the week's fan took its place on home, alex 2026-12-03).
+  await p.locator("#pill .pill-tab[data-tab=you]").click({ force: true }); await p.waitForTimeout(600);
+  check(/Next box at level/.test(await p.locator(".you-lv .lv-next").innerText()), "the level row says box, not pack");
+  await p.reload(); await p.waitForTimeout(900);
 
   async function openOne(tag) {
     await p.locator(".box-row").click(); await p.waitForTimeout(800);
