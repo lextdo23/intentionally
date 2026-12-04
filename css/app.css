@@ -1842,10 +1842,12 @@ input[type=range].nudging::-moz-range-thumb { opacity: 0; }
    The fan sits right under Your days, the title as far above its cards as the count is below; today's card (or the box
    once it's done) sits under it. */
 #home.focus-home .home-mid { justify-content: flex-start; padding-top: 0; gap: 0; }
-#home.focus-home .home-hold > .undo-slot { top: calc(100% - 22px); margin-top: 12px; }
+#home.focus-home .home-hold:has(> .lifter .home-card) > .undo-slot { top: calc(100% - 22px); margin-top: 12px; }
 /* The card and "I'll do it at" under it are centred together between the count and the pill (alex 2026-12-05). The line
    hangs below the card, so the padding stands in for it (12 + 44), less the 26 between the middle's foot and the pill and the card's 8-point lift. */
-#home.focus-home .home-hold { margin-block: auto; padding-bottom: 22px; }
+#home.focus-home .home-hold:has(> .lifter .home-card) { margin-block: auto; padding-bottom: 22px; }
+/* Once it's done, the box in its place sits right under the count as before (alex 2026-12-05: "just the card itself"). */
+#home.focus-home .home-hold:not(:has(> .lifter .home-card)) { margin-top: 6px; }
 /* With the fan, a done card becomes the box, so a to-do card's space never needs "Add a photo" over "Not done yet":
    keeping 88 there only made fitCard shrink the card for empty space. */
 #home.focus-home .undo-slot.two { min-height: 44px; }
