@@ -47,9 +47,15 @@ const fs = require("fs"), path = require("path");
 
   sent.length = 0;
   const p = await page({ username: "test", email: "test@example.com", test: true, dev: true });
-  check(!!(await p.$(".devbtn")), "@test sees the Dev button on home");
+  check(!(await p.$(".devbtn")), "the DEV button is hidden by default (alex 2026-12-04)");
+  const box = await p.locator(".dd-mark").boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(900); await p.mouse.up(); await p.waitForTimeout(600);
+  check(await p.isVisible("text=Dev tools"), "holding the wordmark opens the Dev tools sheet" + (p.errors.length ? ": " + p.errors.join("; ") : ""));
+  await p.locator("label.dev-switch", { hasText: "Show the DEV button" }).locator("input").check(); await p.waitForTimeout(400);
+  await p.locator(".sheet-host button.btn-main", { hasText: "Done" }).click(); await p.waitForTimeout(700);
+  check(!!(await p.$(".devbtn")), "switching it on in Dev tools shows the DEV button");
   await p.click(".devbtn"); await p.waitForTimeout(600);
-  check(await p.isVisible("text=Dev tools"), "it opens the Dev tools sheet" + (p.errors.length ? ": " + p.errors.join("; ") : ""));
+  check(await p.isVisible("text=Dev tools"), "and the button opens Dev tools");
 
   const r = await p.evaluate(async () => {
     const dev = await import("./js/dev.js"), levels = await import("./js/levels.js"), util = await import("./js/util.js"), store = await import("./js/store.js"), clock = await import("./js/clock.js");
@@ -73,6 +79,10 @@ const fs = require("fs"), path = require("path");
     const w = later.stack(k0);
     out.stack = w.length === 2 && w[0].today && w.some((x) => x.kind === "week");
     out.cleared = dev.clearStack(k0) === 2 && later.stack(k0).length === 0;
+    // A card really drawn (not made up here) is cleared too (alex 2026-12-04: "clear waiting card doesn't clear").
+    const f2 = util.addDays(k0, -2), id = Object.keys(later.LATER).map(Number).find((n) => later.LATER[n].k === "date");
+    store.get().days[f2] = { card: { id, hands: [[id]], done: true, when: util.addDays(k0, 3) } };
+    out.clearedReal = later.stack(k0).length === 1 && dev.clearStack(k0) === 1 && later.stack(k0).length === 0;
     // Levels
     dev.setLevel(5); out.lv5 = levels.level().level === 5 && levels.level().into === 0;
     out.libOpen = levels.isOpen("library");
@@ -93,6 +103,7 @@ const fs = require("fs"), path = require("path");
   check(r.real, "Real time brings the clock back");
   check(r.stack, "Date card today and Week card put two cards behind today's card (the date in front)");
   check(r.cleared, "Clear waiting cards takes them away again");
+  check(r.clearedReal, "and takes away a card that was really drawn, not only made-up ones");
   check(r.lv5, "Level 5 jumps straight to the start of level 5");
   check(r.libOpen, "with everything open by default for a dev account");
   check(r.strict, "Real levels locks each feature until its level, like a new person");
