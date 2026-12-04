@@ -122,6 +122,33 @@ const ALL = { start: 1, flip: 1, keep: 1, kept: 1, when: 1, did: 1, photo: 1, en
     check(!(await light(p)) && (await st(p)).own === 1, "a tap elsewhere clears it, for good");
     await ctx.close(); }
 
+  // 5. Going to sleep: the first time it's the main button, it breathes three times with no dim, then stops.
+  { const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "Australia/Sydney" });
+    await ctx.addInitScript(() => { localStorage.setItem("daydeck-account", JSON.stringify({ skip: 1 })); });
+    await ctx.route("https://intentionally-push.lextdo.workers.dev/**", (r) => r.abort());
+    const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(e.message));
+    await p.clock.install({ time: new Date("2026-12-02T21:30:00+11:00") });
+    await p.goto(server.url);
+    await p.evaluate(async ({ pillars, ALL }) => {
+      const store = await import("./js/store.js"), dev = await import("./js/dev.js");
+      const s = store.get(); s.pillars = pillars; s.started = "2026-12-02";
+      s.seen = { ...(s.seen || {}), note: "sleep", testInvite: 1, crumbsOffer: 1, notifCard: 1, setup: 1, addFriend: 1, palRow: 9, photoNote: 1 };
+      s.notes = { crumbsOffer: 1, sleepHint: 1, daysIntro: 1 };
+      s.guide = { at: "2026-12-02", ...ALL };
+      store.save();
+      dev.morningFor("2026-12-02", 2); dev.cardDoneFor("2026-12-02"); dev.eveningFor("2026-12-02", 4);
+      const d = store.day("2026-12-02"); delete d.dev; store.save();
+      dev.setLevel(2); const m = store.get().levels; m.tips = { days: 1, own: 1, library: 1, recap: 1, friends: 1 }; m.seen = 9; store.save();
+    }, { pillars, ALL });
+    await p.reload(); await p.clock.runFor(4000); await p.waitForTimeout(500); await p.clock.runFor(1700);
+    const l = await p.evaluate(() => { const g = document.querySelector(".guide:not(.out)"), e = [...document.querySelectorAll(".btn-main")].find((x) => x.textContent.includes("Going to sleep")); if (!g || !e) return null;
+      const a = g.getBoundingClientRect(), r = e.getBoundingClientRect(); return { dim: !!g.querySelector(".guide-dim"), on: Math.abs(a.left + a.width / 2 - r.left - r.width / 2) < 4 }; });
+    check(l && l.on && !l.dim, "Going to sleep lights with no dim");
+    check((await st(p)).sleep === 1, "counted as shown");
+    await p.clock.runFor(7500);
+    check(!(await p.$(".guide:not(.out)")), "it stops by itself after three breaths");
+    await ctx.close(); }
+
   check(!errors.length, "no page errors: " + errors.join(" | "));
   await b.close(); server.close && server.close(); done();
 })();
