@@ -853,8 +853,9 @@ export function youTop(friendsOpen) {
   const btns = h("div.fr-prof-btns", null,
     h("button.btn-main.soft", { type: "button", onclick: openEdit }, "Edit"),
     friendsOpen && data && data.me.adult ? h("button.btn-main.soft", { type: "button", onclick: openAdd }, ICON.add(), "Add friends") : null);
-  // Put the buttons after "This season", before what you've shared.
-  const head = top.querySelector(".fr-sec-head");
+  // Put the buttons after "This season", before what you've shared. On alex's own profile that's the Personal and
+  // Everyone tabs (alex 2026-12-05: the buttons had dropped to the bottom, under the grid and behind the pill).
+  const head = top.querySelector(".fr-prof-tabs, .fr-sec-head");
   top.insertBefore(btns, head);
   return top;
 }
