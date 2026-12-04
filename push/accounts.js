@@ -30,7 +30,7 @@ const TEST_ACCOUNTS = ["1dzDjM55YiVadq4ts7Cd-Y5TebrhCTz_wL4IGIFwEpY"];
 // Dev accounts (alex 2026-11-28: "make @test a dev account, so it can simulate days, simulate features"): by username,
 // lowercase. They get the Dev tools button (js/dev.js) and are always test accounts too, so they never reach tester data.
 // A username change drops them off. Tests can add more with the DEV_NAMES setting (commas between).
-const DEV_NAMES = ["test"];
+const DEV_NAMES = ["test", "test1"];   // @test1: alex 2026-12-04
 const BACKUP_MAX = 1500000;                        // about 1.5 MB of days; photos stay on the phone (later: their own store, see CLAUDE.md)
 
 // ---------------- Small helpers ----------------
