@@ -104,6 +104,44 @@ export const WEEKS = {
 };
 export function typedWeek(k, w) { WEEKS[w].days.forEach((t, i) => typedDay(addDays(k, i - 7), t)); }
 
+// ---------- Types of month (alex 2026-12-04: "make types of months simulated (low and then high)… make it more
+// editable") ----------
+// A month is four weeks ending yesterday, each with its own feel, so it can be shaped week by week; a preset only fills
+// the four weeks in. Each week's feel is a mix of days (shuffled, so no two months look the same); how often they
+// check in then leaves some days out.
+export const MONTH_WEEKS = {
+  good: { name: "Good", days: ["good", "great", "good", "okay", "good", "rest", "great"] },
+  okay: { name: "Okay", days: ["okay", "good", "okay", "low", "okay", "rest", "okay"] },
+  low: { name: "Low", days: ["low", "okay", "low", "rough", "low", "badnight", "low"] },
+  rough: { name: "Rough", days: ["rough", "low", "awful", "rough", "low", "rough", "okay"] },
+  mixed: { name: "Up and down", days: WEEKS.mixed.days },
+  patchy: { name: "Patchy", days: WEEKS.patchy.days },
+};
+export const MONTHS = {
+  lowhigh: { name: "Low, then high", weeks: ["rough", "low", "okay", "good"] },
+  highlow: { name: "High, then low", weeks: ["good", "okay", "low", "rough"] },
+  dip: { name: "A dip in the middle", weeks: ["good", "low", "rough", "okay"] },
+  steady: { name: "Steady", weeks: ["okay", "okay", "okay", "okay"] },
+  updown: { name: "Up and down", weeks: ["good", "low", "good", "low"] },
+  good: { name: "Good month", weeks: ["good", "good", "okay", "good"] },
+  rough: { name: "Rough month", weeks: ["rough", "low", "rough", "low"] },
+};
+// How often they check in: how many days a week are left out (missed).
+export const OFTEN = { every: { name: "Every day", miss: 0 }, most: { name: "Most days", miss: 1 }, some: { name: "Some days", miss: 3 } };
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// The days a month would be, oldest first (28 day types), without writing them.
+export function monthDays(weeks, often = "every") {
+  const miss = (OFTEN[often] || OFTEN.every).miss;
+  return weeks.flatMap((w) => {
+    const days = shuffle((MONTH_WEEKS[w] || MONTH_WEEKS.okay).days);
+    shuffle([0, 1, 2, 3, 4, 5, 6]).slice(0, miss).forEach((i) => { days[i] = "missed"; });
+    return days;
+  });
+}
+export function typedMonth(k, weeks, often) { monthDays(weeks, often).forEach((t, i) => typedDay(addDays(k, i - 28), t)); }
+// What the month editor holds, kept on this phone only.
+export function monthPlan() { const t = T(); return (t.month = t.month && Array.isArray(t.month.weeks) && t.month.weeks.length === 4 ? t.month : { weeks: MONTHS.lowhigh.weeks.slice(), often: "every" }); }
+
 // ---------- New-user rehearsal (js/sandbox.js) ----------
 // Sets this phone's real data aside and starts again as a brand-new person, at a chosen hour (null: now), so setup and
 // the first days can be gone through for real. The first start keeps the real data; starting over from inside a
@@ -243,6 +281,15 @@ export function open(rerender) {
           row(...Object.entries(DAY_TYPES).map(([id, x]) => b(x.name, () => typedDay(k, id)))),
           h("p.dev-now", null, "The last 7 days become:"),
           row(...Object.entries(WEEKS).map(([id, x]) => b(x.name, () => typedWeek(k, id))))),
+        sec("Type of month", h("p.dev-now", null, "The last 4 weeks, week by week. Pick a shape, change any week, then make it."),
+          row(...Object.entries(MONTHS).map(([id, x]) => h("button.dev-chip" + (monthPlan().weeks.join() === x.weeks.join() ? ".on" : ""), { onclick: () => { monthPlan().weeks = x.weeks.slice(); store.save(); draw(); } }, x.name))),
+          ...monthPlan().weeks.map((w, i) => h("label.dev-pick", null, h("span", null, ["4 weeks ago", "3 weeks ago", "2 weeks ago", "Last week"][i]),
+            h("select.dev-sel", { onchange: (e) => { monthPlan().weeks[i] = e.target.value; store.save(); draw(); } },
+              ...Object.entries(MONTH_WEEKS).map(([id, x]) => h("option", { value: id, selected: id === w }, x.name))))),
+          h("label.dev-pick", null, h("span", null, "Checks in"),
+            h("select.dev-sel", { onchange: (e) => { monthPlan().often = e.target.value; store.save(); draw(); } },
+              ...Object.entries(OFTEN).map(([id, x]) => h("option", { value: id, selected: id === monthPlan().often }, x.name)))),
+          row(b("Make the last 4 weeks", () => { const m = monthPlan(); typedMonth(k, m.weeks, m.often); }))),
         sec("Cards on home", h("p.dev-now", null, (() => { const w = later.stack(k); return w.length ? `${w.length} of ${later.MAX_WAIT} waiting: ${w.map((x) => `${x.label} (${x.status})`).join(", ")}` : `None waiting (up to ${later.MAX_WAIT} behind today's card)`; })()),
           row(b("Date card today", () => addDateCard(k, 0)), b("Date in 3 days", () => addDateCard(k, 3)), b("Date not set yet", () => addDateCard(k, null)), b("Week card", () => addWeekCard(k))),
           row(b("Clear waiting cards", () => clearStack(k)))),
