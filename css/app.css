@@ -1612,6 +1612,9 @@ body.sunset #sun { left: 50%; top: 118%; transform: scale(1.6, .9); opacity: 0;
 body.sunset.rising #sun { transition: top 1.1s cubic-bezier(.4, 0, .6, 1) .15s, opacity 1s ease .3s, transform 1s var(--ease); }
 /* The kept card is home's card; its "I did it" and camera wait for home. Its copy is set down on home above everything. */
 .kept-holder { display: flex; justify-content: center; }
+/* Room for the card's warm light, so the scrolling area's edges never cut it off (alex 2026-12-04). */
+.step-body:has(.kept-holder) { margin: 0 calc(-1 * var(--edge)); padding: 0 var(--edge); }
+.kept-holder { padding: 48px 0; }
 .kept-holder .foot-right { opacity: 0; pointer-events: none; }
 .card-ghost { position: fixed; z-index: 41; pointer-events: none; }
 
@@ -1796,17 +1799,11 @@ input[type=range].nudging::-moz-range-thumb { opacity: 0; }
 .hand-hint.lifted { color: #7ab57a; }
 /* The echo on "How did doing it feel?": one green line that keeps its room, so nothing moves when it fills in. */
 .felt-echo { min-height: 24px; line-height: 24px; margin: 0; font-size: 17px; font-weight: 500; color: #7ab57a; text-align: center; }
-/* The kept card: last time's memory, or "How are you right now?" */
+/* The kept card: last time's memory (alex 2026-12-04: "How are you right now?" taken out) */
 .kept-mem { display: flex; align-items: center; gap: 12px; align-self: center; width: min(360px, 100%); padding: 10px 14px 10px 10px; border-radius: 14px; background: var(--fill2); margin-bottom: 12px; text-align: left; }
 .kept-mem img { width: 40px; height: 56px; border-radius: 7px; object-fit: cover; flex: none; }
 .kept-mem .t { font-size: 15px; line-height: 1.3; color: var(--dim); }
 .kept-mem .t b { color: #7ab57a; font-weight: 600; }
-.kept-now { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 12px; }
-.kept-now .q { font-size: 17px; font-weight: 600; }
-.kept-now .faces { display: flex; gap: 8px; justify-content: center; }
-.kept-now .faces button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 52px; font-size: 12px; color: var(--dim); border-radius: 12px; padding: 4px 2px; opacity: .55; transition: opacity .2s; }
-.kept-now .faces button[aria-pressed="true"] { opacity: 1; color: var(--ink); }
-.kept-now .faces.none button { opacity: 1; }
 /* Days the card wasn't done (alex 2026-12-02): N2 days like this before, N3 what still helped, N7 anything that helped. */
 .tn-pair { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 28px; }
 .tn-arrow { color: var(--faint); font-size: 22px; margin-top: -40px; }

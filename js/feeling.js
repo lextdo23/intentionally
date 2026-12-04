@@ -2,7 +2,7 @@
 // https://claude.ai/artifact/2eWf2bjrrjTH54UvUh9yeg). Daydeck already asks how a card felt; this gives the feeling
 // back, never a number, at the moments it can change something: tonight (A1 before and after, A3 it's happened
 // before), the morning hand (a green dot on a card that lifted them last time), the echo as they pick a feeling, and
-// the kept card (last time's memory, or "How are you right now?"). Everything here is worked out on the phone from
+// the kept card (last time's memory). Everything here is worked out on the phone from
 // days already kept; nothing new leaves it.
 import * as store from "./store.js";
 import { dayKey, MOODS, CHART_COL } from "./util.js";
