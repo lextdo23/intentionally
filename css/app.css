@@ -875,6 +875,7 @@ body.tab-drag, body.tab-drag * { user-select: none; -webkit-user-select: none; }
 .fr-sec { display: flex; flex-direction: column; gap: 8px; }
 .fr-sec-head { margin: 0; font-size: 17px; font-weight: 600; }
 .fr-sec-head.big { font-size: 17px; margin-top: 8px; }
+.fr-prof-tabs { margin-top: 8px; }   /* alex's profile: Personal and Everyone (alex 2026-12-04) */
 .fr-row { display: flex; align-items: center; gap: 12px; min-height: 64px; }
 .fr-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 56px; text-align: left; border-radius: 16px; }
 .fr-open:active { transform: none; opacity: .7; }

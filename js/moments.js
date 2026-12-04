@@ -284,6 +284,7 @@ function replacePhoto(k, after) {
 // The page shows the post exactly as friends will see it, under the choices: your name, the photo framed as it'll be
 // (Adjust and Replace on it), the card's words where they'll sit, your caption and how the day felt as you add them.
 // Editing a moment opens this same page without the day and the choices, called "Edit moment", with Save.
+const GLOBE = [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" }]];
 export function openShare({ day, item, from = "pill", edit = null, saved } = {}) {
   const d0 = friends.loaded();
   if (!account.signedIn() || !d0 || !d0.me.adult) return false;
@@ -294,6 +295,9 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
   let pos = edit ? (edit.kind === "photo" && !edit.text ? "off" : edit.pos === "bottom" ? "bottom" : "top") : "top";
   let crop = { ...FRAME, ...(edit && edit.crop || {}) }, framed = false, swapped = false;
   let leave = new Set();   // a card's photos: the ones tapped to leave out (by place in the row)
+  // Who sees it (alex 2026-12-04): only alex's own account can share with everyone on Daydeck; everyone else, friends.
+  const maker = !!d0.me.maker;
+  let aud = maker && edit && edit.aud === "all" ? "all" : "friends";
   log(edit ? "edit_open" : "share_open", edit ? edit.kind : from);
   let strip = null, below = null, scroller = null;
   const setBig = (on, focus) => {
@@ -358,7 +362,7 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     };
     const adjust = () => { log("photo_adjust_open", edit ? "edit" : "share"); openAdjust(k, crop, { card: back && pos !== "off" ? back : null, pos, onDone: (c) => { if (JSON.stringify(c) !== JSON.stringify(crop)) framed = true; crop = c; drawPhoto(); }, onReplace: replace }); };
     const replace = (then) => replacePhoto(k, () => { swapped = true; crop = { ...FRAME }; drawPhoto(); typeof then === "function" && then(); });
-    const head = h("div.mo-head", null, h("span.mo-who", null, friends.pic(me, 36), h("span.mo-name", null, friends.shown(me)), h("span.mo-when", null, edit ? ago(edit.at) : "Just now")),
+    const head = h("div.mo-head", null, h("span.mo-who", null, friends.pic(me, 36), h("span.mo-name", null, friends.shown(me)), h("span.mo-when", null, (edit ? ago(edit.at) : "Just now") + (aud === "all" ? " · Everyone" : ""))),
       chosen && chosen.pillar && !isPhoto ? h("span.mo-pil", null, h("span.mo-dot", { style: { background: chosen.col || "rgba(239,237,233,.5)" } }), chosen.pillar) : null);
     // A card's photos (alex 2026-12-01): every one ticked to start; tap one to leave it out (at least one stays).
     const isSet = chosen && chosen.kind === "photos", kept = isSet && chosen.pics ? chosen.pics.filter((_, i) => !leave.has(i)) : [];
@@ -383,7 +387,10 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
       h("span.mo-pos-set", null, posBtn("top", "Top"), posBtn("bottom", "Bottom"), posBtn("off", "Off"))) : null;
     const text = h("textarea.fr-field.mo-cap", { maxlength: "280", rows: "3", placeholder: "Add a caption, if you like", "aria-label": "Caption" });
     text.value = cap; text.addEventListener("input", () => { cap = text.value; drawCap(); });
-    const go = h("button.btn-main.fr-main", { type: "button", "aria-disabled": String(!chosen) }, edit ? "Save" : "Share with friends");
+    const audBtn = (v, label) => h("button.mo-pos", { type: "button", role: "radio", "aria-checked": String(aud === v), onclick: () => { if (aud === v) return; aud = v; drawBelow(); } }, label);
+    const audRow = maker && chosen ? h("div.mo-cardline", { role: "radiogroup", "aria-label": "Who sees it" }, h("span", null, "Who sees it:"),
+      h("span.mo-pos-set", null, audBtn("friends", "Friends"), audBtn("all", "Everyone"))) : null;
+    const go = h("button.btn-main.fr-main", { type: "button", "aria-disabled": String(!chosen) }, edit ? "Save" : aud === "all" ? "Share with everyone" : "Share with friends");
     go.addEventListener("click", () => {
       if (!chosen || done) return;
       friends.busy(go, async () => {
@@ -408,15 +415,16 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
           }
         }
         if (edit) body.edit = 1;
+        if (maker) body.aud = aud === "all" ? "all" : "friends";
         if (mood && info.mood) { body.mood = info.mood; body.feel = info.feel; }
         const r = await account.call("/a/f/share", body);
         if (!r.ok) return friends.note(friends.say(r));
         done = true;
         const framing = isPhoto ? { crop: framed || crop.z > 1 || crop.y !== 0.5 || crop.x !== 0.5 ? 1 : 0 } : {};
-        if (edit) log("moment_edit", { kind: chosen.kind, cap: text.value.trim() !== (edit.cap || "").trim() ? 1 : 0, rep: swapped ? 1 : 0, ...framing, ...(back ? { pos: pos[0] } : {}) });
+        if (edit) log("moment_edit", { kind: chosen.kind, cap: text.value.trim() !== (edit.cap || "").trim() ? 1 : 0, rep: swapped ? 1 : 0, ...framing, ...(back ? { pos: pos[0] } : {}), ...(maker ? { aud: aud === "all" ? 1 : 0 } : {}) });
         else acq.momentShared();
-        if (!edit) log("share", { kind: chosen.kind, ago: days.indexOf(k), mood: body.mood ? 1 : 0, cap: text.value.trim() ? 1 : 0, again: r.again ? 1 : 0, from, ...(back ? { card: sendCard ? 1 : 0, pos: pos[0] } : {}), ...(isSet ? { n: kept.length, of: chosen.of } : {}), ...framing, ...(body.look ? { look: body.look } : {}) });
-        pg.close(); friends.note(edit ? "Saved. Friends see the new version." : "Shared with your friends.");
+        if (!edit) log("share", { kind: chosen.kind, ago: days.indexOf(k), mood: body.mood ? 1 : 0, cap: text.value.trim() ? 1 : 0, again: r.again ? 1 : 0, from, ...(back ? { card: sendCard ? 1 : 0, pos: pos[0] } : {}), ...(isSet ? { n: kept.length, of: chosen.of } : {}), ...framing, ...(body.look ? { look: body.look } : {}), ...(maker ? { aud: aud === "all" ? 1 : 0 } : {}) });
+        pg.close(); friends.note(edit ? (aud === "all" ? "Saved. Everyone sees the new version." : "Saved. Friends see the new version.") : aud === "all" ? "Shared with everyone on Daydeck." : "Shared with your friends.");
         if (edit) { pics.delete(r.moment.id); if (feed) feed = feed.map((x) => (x.id === r.moment.id ? r.moment : x)); saved && saved(r.moment); }
         else { feed = null; friends.afterShare(); }
       });
@@ -424,10 +432,12 @@ export function openShare({ day, item, from = "pill", edit = null, saved } = {})
     const from_ = dayName(k) === "Today" ? "today" : dayName(k) === "Yesterday" ? "yesterday" : longDay(k);
     below.replaceChildren(...[
       edit ? null : h("h2.mo-label", null, info.items.length > 1 ? `From ${from_}, pick what to share` : `From ${from_}`), choices,
-      setRow ? h("h2.mo-label", null, "Photos from this card") : null, setRow,
-      prev ? h("h2.mo-label", null, edit ? "How friends see it" : "How friends will see it") : null, prev, posRow,
+      setRow ? h("h2.mo-label", null, "Photos from this card") : null, setRow, audRow,
+      prev ? h("h2.mo-label", null, aud === "all" ? (edit ? "How everyone sees it" : "How everyone will see it") : edit ? "How friends see it" : "How friends will see it") : null, prev, posRow,
       chosen ? text : null, moodRow,
-      h("p.fr-foot.mo-only", null, friends.svg(13, [["rect", { x: "5", y: "11", width: "14", height: "9", rx: "2" }], ["path", { d: "M8 11V8a4 4 0 0 1 8 0v3" }]]), " Only your friends will see it."),
+      aud === "all"
+        ? h("p.fr-foot.mo-only", null, friends.svg(13, GLOBE), " Everyone on Daydeck will see it.")
+        : h("p.fr-foot.mo-only", null, friends.svg(13, [["rect", { x: "5", y: "11", width: "14", height: "9", rx: "2" }], ["path", { d: "M8 11V8a4 4 0 0 1 8 0v3" }]]), " Only your friends will see it."),
       go].filter(Boolean));
   };
   const pg = friends.page(edit ? "Edit moment" : "Share a moment", () => {
@@ -547,7 +557,7 @@ export function post(m, { onChange, onPerson } = {}) {
   const talk = h("button.mo-talk", { type: "button", "aria-label": "Comments", onclick: () => open("button", true) }, comments.bubbleIcon());
   const draw = () => {
     drawSee(); drawCm();
-    const who = h("button.mo-who", { type: "button", onclick: () => (onPerson || friends.openPerson)(m.by.username), "aria-label": `${friends.shown(m.by)}, ${ago(m.at)}` }, friends.pic(m.by, 36), h("span.mo-name", null, friends.shown(m.by)), h("span.mo-when", null, ago(m.at)));
+    const who = h("button.mo-who", { type: "button", onclick: () => (onPerson || friends.openPerson)(m.by.username), "aria-label": `${friends.shown(m.by)}, ${ago(m.at)}` }, friends.pic(m.by, 36), h("span.mo-name", null, friends.shown(m.by)), h("span.mo-when", null, ago(m.at) + (m.aud === "all" ? " · Everyone" : "")));
     const more = h("button.round.mo-more", { type: "button", "aria-label": "More" }, friends.svg(20, [["circle", { cx: "5.5", cy: "12", r: ".9", fill: "currentColor" }], ["circle", { cx: "12", cy: "12", r: ".9", fill: "currentColor" }], ["circle", { cx: "18.5", cy: "12", r: ".9", fill: "currentColor" }]], { "stroke-width": "2.2" }));
     more.addEventListener("click", () => moreMenu(m, onChange, (mm) => { pics.delete(m.id); Object.assign(m, mm); draw(); onChange && onChange(m); }));
     el.replaceChildren(...[
@@ -708,6 +718,16 @@ function moreMenu(m, onChange, edited) {
       // Edit (alex 2026-11-27): the share page again, with everything on it. The weekly card is shared from the recap.
       panel.append(...[h("h2", null, "Your moment"),
         m.kind === "week" ? null : h("button.btn-soft.fr-sheet-btn", { type: "button", onclick: () => { close("pick"); setTimeout(() => openShare({ edit: m, saved: edited }), 300); } }, "Edit"),
+        // alex's own account (alex 2026-12-04): change who sees a moment already shared, week cards too.
+        friends.loaded() && friends.loaded().me.maker ? h("button.btn-soft.fr-sheet-btn", { type: "button", onclick: async () => {
+          close("pick");
+          const to = m.aud === "all" ? "friends" : "all";
+          const r = await account.call("/a/f/aud", { id: m.id, aud: to });
+          if (!r.ok) return friends.note(friends.say(r));
+          log("moment_aud", to === "all" ? 1 : 0);
+          friends.note(to === "all" ? "Everyone on Daydeck can see it now." : "Only your friends can see it now.");
+          friends.sharedQuietly(); edited && edited(r.moment);
+        } }, m.aud === "all" ? "Make it friends only" : "Share with everyone") : null,
         h("button.btn-soft.fr-sheet-btn.danger", { type: "button", onclick: async () => {
           close("pick");
           const r = await account.call("/a/f/unshare", { id: m.id });
