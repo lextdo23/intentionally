@@ -256,14 +256,16 @@ function deckReady() {
   });
   // After 8pm the first card comes tomorrow morning (js/firstday.js), so the screen says so and the button is just Okay.
   const late = firstday.noCard();
-  // The week's focus picked a moment ago: what it does each morning, said once more as the deck lands.
-  const fo = focus.on() ? h("p.acct-text", null, "Two of your three cards each morning are for ", h("strong", null, focus.title(focus.get())), ".") : null;
   const text = h("div.dr-text", null, h("h1.acct-title", null, "Your deck is ready"),
-    h("p.acct-text", null, `${count} cards for `, ...and(names), "."), fo, late ? h("p.acct-text", null, firstday.TOMORROW) : null);
+    h("p.acct-text", null, `${count} cards for `, ...and(names), "."), late ? h("p.acct-text", null, firstday.TOMORROW) : null);
+  // The week's focus picked a moment ago, over the fanned week (alex 2026-12-05: "this week's focus is ____ and ____").
+  const f = focus.get();
+  const fo = focus.on() ? h("p.dr-focus", null, "This week's focus is ", h("strong", null, focus.title(f)),
+    ...(f.p2 ? [" and ", h("strong", null, focus.title({ p: f.p2, m: f.m2 }))] : []), ".") : null;
   const go = h("button.btn-main", { onclick: () => done() }, late ? "Okay" : "Start your first day");
   const el = h("div.acct-screen.setup-deck", { role: "group", "aria-label": `Your deck is ready. ${count} cards for ${names.join(", ")}.` },
-    h("div.dr-holder", null, glow, stage), text, h("div.acct-bottom", null, go));
-  requestAnimationFrame(() => play(cards, glow, text, go));
+    h("div.dr-holder", null, glow, stage, fo), text, h("div.acct-bottom", null, go));
+  requestAnimationFrame(() => play(cards, glow, text, go, fo));
   // A tap anywhere skips to the end of the dealing (alex 2026-11-29: setup felt long), so nobody has to wait for it.
   el.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button")) return;
@@ -274,7 +276,7 @@ function deckReady() {
   });
   return el;
 }
-function play(cards, glow, text, go) {
+function play(cards, glow, text, go, fo) {
   const ease = "cubic-bezier(.22,.8,.25,1)";
   const T = (x, y, r, s) => `translate(${x}px, ${y}px) rotate(${r}deg) scale(${s})`;
   const anim = (el, frames, opts) => el.animate(frames.map((f) => ({ easing: ease, ...f })), { fill: "both", easing: "linear", ...opts });
@@ -285,7 +287,7 @@ function play(cards, glow, text, go) {
   cards.forEach((c, k) => {
     const y = -k * 0.8, j = k - (N - FANN), a = ((-27 + j * 9) * Math.PI) / 180;
     const end = j >= 0 ? [D, Math.sin(a) * 210, (1 - Math.cos(a)) * 210 + 6, -27 + j * 9, 1] : [D, 0, 6, 0, 1];
-    if (reduce) { c.style.transform = T(...end.slice(1)); return; }
+    if (reduce) { c.style.transform = T(...end.slice(1)); if (j < 0) c.style.opacity = "0"; return; }
     // Dealt one after another, each from a slightly different angle, landing at its own angle (a messy pile).
     const t = BASE + k * 70, r0 = ((k * 37) % 11) - 5, land = r0 * 1.8, dx = r0 * 2;
     const left = k % 2 === 0, side = left ? -88 : 88, tilt = left ? -7 : 7, back = FALL + (N - 1 - k) * 38;
@@ -293,9 +295,13 @@ function play(cards, glow, text, go) {
       [SPLIT, 0, y, 0, 0.9], [SPLIT + 240, side, y - 8, tilt, 0.9], [back, side, y - 8, tilt, 0.9], [back + 170, 0, y, 0, 0.9], [FAN, 0, y, 0, 0.9], end];
     f.sort((p, q) => p[0] - q[0]);
     anim(c, steps(f), { duration: D });
+    // The cards left in the pile sit right under the fan; their shadows stacked into a dark slab (alex 2026-12-05), so
+    // they fade away as the fan opens.
+    if (j < 0) c.animate([{ opacity: 1 }, { opacity: 1, offset: FAN / D }, { opacity: 0 }], { duration: D, fill: "both" });
   });
-  if (reduce) { [glow, text, go].forEach((el) => { el.style.opacity = "1"; el.style.transform = "none"; }); return; }
+  if (reduce) { [glow, text, go, fo].forEach((el) => { if (el) { el.style.opacity = "1"; el.style.transform = "none"; } }); return; }
   anim(glow, [{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "scale(1)" }], { duration: 1200, delay: FAN + 300 });
   anim(text, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 700, delay: FAN + 800 });
+  if (fo) anim(fo, [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 700, delay: FAN + 500 });
   anim(go, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 600, delay: FAN + 1300 });
 }

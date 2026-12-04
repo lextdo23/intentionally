@@ -54,6 +54,8 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await shot(p, "2c-focus");
     await p.locator(".fo-row").first().click({ force: true });
     await shot(p, "2d-focus-picked");
+    await p.locator(".fo-row").nth(1).click({ force: true });
+    await shot(p, "2e-focus-two");
     await btn(p, "Focus on").click(); await p.waitForTimeout(450);
   };
 
