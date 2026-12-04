@@ -344,7 +344,7 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 /* ---------- Today's card ---------- */
 /* Every card move uses one gentle ease-in-out curve, and moves overlap so nothing stops and starts. */
 :root { --card-ease: cubic-bezier(.45, .05, .25, 1); }
-.dcard { position: relative; display: block; width: 108px; height: 160px; perspective: 900px; color: var(--ink); text-align: left; padding: 0; }
+.dcard { position: relative; display: block; width: 114px; height: 160px; perspective: 900px; color: var(--ink); text-align: left; padding: 0; }   /* 5 by 7 like every card (alex 2026-12-04; was 108 x 160) */
 .dcard:active { transform: none; }
 .dcard .in { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .55s var(--card-ease); }
 .dcard.up .in { transform: rotateY(180deg); }
@@ -372,10 +372,10 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .home-card { zoom: calc(var(--k, 1) * 1.376 * 1.14 * var(--fit, 1)); }   /* about 320 wide on alex's phone (alex 2026-11-23, new look: a bigger card) */
 /* The hand: three cards, the middle one higher; the deck hides behind it. */
 .stage { position: relative; height: 270px; width: 100%; }
-.stage .hc { position: absolute; left: 50%; top: 56%; margin: -80px 0 0 -54px; transition: transform .45s var(--card-ease); }
+.stage .hc { position: absolute; left: 50%; top: 56%; margin: -80px 0 0 -57px; transition: transform .45s var(--card-ease); }
 /* The kept card: the task leads, why it helps sits quietly at the bottom. */
 .big-holder { display: flex; justify-content: center; }
-.dcard.big { width: 250px; height: 375px; }   /* every card fits without scrolling, "Back again" too (alex 2026-11-20); was 220 x 310 */
+.dcard.big { width: 268px; height: 375px; }   /* 5 by 7 like every card, made wider so every card still fits (alex 2026-12-04; was 250 x 375) */
 .dcard.big .face { border-radius: 16px; }
 .dcard.big .front { padding: 20px; gap: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }   /* long cards scroll inside (alex 2026-11-17) */
 .dcard.big .front::-webkit-scrollbar { display: none; }
