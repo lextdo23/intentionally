@@ -83,6 +83,21 @@ const fs = require("fs"), path = require("path");
     const f2 = util.addDays(k0, -2), id = Object.keys(later.LATER).map(Number).find((n) => later.LATER[n].k === "date");
     store.get().days[f2] = { card: { id, hands: [[id]], done: true, when: util.addDays(k0, 3) } };
     out.clearedReal = later.stack(k0).length === 1 && dev.clearStack(k0) === 1 && later.stack(k0).length === 0;
+    // Crumbs (alex 2026-12-04): a past day gets a few near how it went; today's stay before now; made-up days can carry them
+    const kt = util.dayKey(), kc = util.addDays(kt, -3); dev.typedDay(kc, "good"); dev.crumbsFor(kc, 3);
+    const cr = store.get().days[kc].crumbs || [];
+    out.crumbs = cr.length === 3 && cr.every((c) => c.f === -1 || c.f >= 2) && (dev.crumbsFor(kt, 7), (store.get().days[kt].crumbs || []).every((c) => c.t < clock.now()));
+    dev.clearCrumbs(kt); out.crumbsClear = !store.get().days[kt].crumbs;
+    dev.setCrumbsOnDays(true); dev.typedDay(util.addDays(kt, -2), "okay"); out.crumbsDays = (store.get().days[util.addDays(kt, -2)].crumbs || []).length > 0; dev.setCrumbsOnDays(false);
+    // Boxes waiting can be taken away (alex 2026-12-04)
+    const boxes = await import("./js/boxes.js");
+    dev.giveBox(); dev.giveBox(); boxes.addFriendBox("Mia");
+    const bx0 = boxes.waiting(); dev.removeBox(); const one = boxes.waiting(); dev.removeBox(true);
+    out.boxesGone = bx0 >= 3 && one === bx0 - 1 && boxes.waiting() === 0;
+    // Start today from the beginning (alex 2026-12-04): an empty today at 8 am
+    dev.fullDay(util.dayKey()); dev.startToday();
+    out.fresh = !store.get().days[util.dayKey()] && new Date(clock.now()).getHours() === 8;
+    dev.realTime();
     // Types of month (alex 2026-12-04): low, then high; week by week; checking in some days
     const k1 = util.dayKey(), avg = (from) => { const m = [0, 1, 2, 3, 4, 5, 6].map((i) => store.get().days[util.addDays(k1, from + i)]).filter((d) => d && d.mood != null).map((d) => d.mood); return m.reduce((a, b) => a + b, 0) / (m.length || 1); };
     dev.typedMonth(k1, dev.MONTHS.lowhigh.weeks, "every");
@@ -110,6 +125,11 @@ const fs = require("fs"), path = require("path");
   check(r.hour, "8 pm sets the hour on the simulated day");
   check(r.real, "Real time brings the clock back");
   check(r.stack, "Date card today and Week card put two cards behind today's card (the date in front)");
+  check(r.crumbs, "a good day gets crumbs near how it went, and today's are never later than now");
+  check(r.crumbsClear, "Clear today's crumbs takes them away");
+  check(r.crumbsDays, "with Crumbs on made-up days, a type of day drops crumbs too");
+  check(r.boxesGone, "Remove a box takes one away, Remove all boxes takes the rest (level and friend boxes)");
+  check(r.fresh, "Start today from the beginning empties today and sets the clock to 8 am");
   check(r.month, "Low, then high makes 28 made-up days ending yesterday, lower at the start than the end");
   check(r.monthSome, "checking in some days leaves 3 days a week out");
   check(r.monthUI, "Dev tools shows Type of month with a pick for each week and how often they check in");
@@ -123,6 +143,8 @@ const fs = require("fs"), path = require("path");
   const q = await p.evaluate(async () => { const t = await import("./js/tester.js"); t.log("x"); await t.send(true); return JSON.parse(localStorage.getItem("daydeck")).tester.queue.length; });
   check(q === 0 && sent.length === 0, "tester mode records and sends nothing from a dev account");
   for (const x of [normal, tonly, p]) check(!x.errors.length, "no errors on the page" + (x.errors.length ? ": " + x.errors.join("; ") : ""));
+  await p.evaluate(async () => { (await import("./js/dev.js")).startToday(); }); await p.reload(); await p.waitForTimeout(2500);
+  check(await p.isVisible("button.btn-main:has-text('Start your day')"), "after it, home shows Start your day");
   if (process.env.SHOTS) { await p.evaluate(async () => { document.querySelectorAll(".sheet-host").forEach((e) => e.remove()); (await import("./js/dev.js")).open(); }); await p.waitForTimeout(700); await p.screenshot({ path: path.join(__dirname, "shots-dev.png"), fullPage: false });
     await p.evaluate(() => [...document.querySelectorAll(".dev-sec h3")].find((x) => x.textContent === "Type of month")?.scrollIntoView()); await p.waitForTimeout(300); await p.screenshot({ path: path.join(__dirname, "shots-dev-month.png"), fullPage: false }); }
   await b.close(); server.close && server.close();
