@@ -9,6 +9,7 @@
 // tester mode only hears "a photo was added / removed", never the picture. Save a copy carries them in the file the
 // person keeps, and Restore from a file puts them back (alex 2026-11-20).
 import * as sandbox from "./sandbox.js";
+import { photoDB, wipeAll } from "./slots.js";
 import { h, dayKey, keyDate, addDays, DAY_NAME, MONTH, MOODS, MOOD_COL, reduceMotion, hoursWords, sleepMins } from "./util.js";
 import * as store from "./store.js";
 import * as deck from "./deck.js";
@@ -16,7 +17,8 @@ import { log } from "./tester.js";
 import { openSheet, roundBtn } from "./ui.js";
 import { HOW } from "./deck.js";
 
-const DB = "daydeck-photos" + (sandbox.on() ? "-sandbox" : ""), OS = "p";   // a dev rehearsal keeps its own photos (js/sandbox.js)
+// A dev rehearsal keeps its own photos (js/sandbox.js); each account on this phone has its own store (js/slots.js).
+const DB = sandbox.on() ? "daydeck-photos-sandbox" : photoDB(), OS = "p";
 export const W = 1080, H = 1512, TW = 300, TH = 420;        // the card's shape, 5 by 7
 
 // ---------------- Keeping the pictures ----------------
@@ -158,12 +160,15 @@ export async function remove(k) {
   hooks.removed(k, !!was);
 }
 export function setWords(k, on) { const n = note(k); if (n) { n.w = on ? 1 : 0; store.save(); log("photo_words", on ? "on" : "off"); } }
-// "Delete everything": the whole picture store goes.
+// "Delete everything": the whole picture store goes, and so do the stores of other accounts set aside on this phone
+// (js/slots.js), along with their days.
 export async function wipe() {
   urls.forEach((_, k) => forget(k));
   try { if (dbp) (await dbp).close(); } catch { /* not open */ }
   dbp = null;
-  await new Promise((res) => { try { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
+  const gone = (name) => new Promise((res) => { try { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
+  const others = sandbox.on() ? [] : wipeAll().filter((n) => n !== DB);
+  for (const n of [DB, ...new Set(others)]) await gone(n);
 }
 // Once: clean photos saved before clean() existed, and drop the old notes about them (when, camera or library).
 export async function tidy() {
