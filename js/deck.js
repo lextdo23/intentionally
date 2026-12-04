@@ -155,6 +155,16 @@ export function draw3(exclude = [], k = dayKey()) {
   if (planItems(k).some((it) => it.kind === "tiny")) { const t = all.filter((id) => card(id).size === "Tiny"); if (t.length >= 3) all = t; }   // "Only tiny cards"
   const saved = m.saved.find((id) => all.includes(id));
   if (saved) out.push(saved);                                 // a card saved for later comes back first
+  // The week's focus (js/focus.js, alex 2026-12-03): two of the three are for it, and the third for the second focus
+  // when there is one ("a little of that too"), else from the rest of the deck. Fewer if the deck hasn't enough.
+  const f = store.get().focus;
+  if (f && f.p) {
+    const fill = (pool, n) => { while (out.length < n) {
+      const left = pool.filter((id) => !out.includes(id) && !(card(id).size === "Bigger" && out.some((o) => card(o).size === "Bigger")));
+      if (!left.length) break; out.push(pick(left, left.map((id) => weight(id, k)))); } };
+    fill(all.filter((id) => fitsFocus(id, f.p, f.m)), 2);
+    if (f.p2) fill(all.filter((id) => fitsFocus(id, f.p2, f.m2)), 3);
+  }
   while (out.length < 3) {
     const left = all.filter((id) => !out.includes(id) && !(card(id).size === "Bigger" && out.some((o) => card(o).size === "Bigger")));
     if (!left.length) break;
@@ -162,6 +172,13 @@ export function draw3(exclude = [], k = dayKey()) {
     out.push(pick(left, ws));
   }
   return out;
+}
+
+// Is this card for a focus (a pillar, and where they're at with it)? Own and box cards count for the whole pillar only.
+export function fitsFocus(id, p, m) {
+  const r = LIVE.find((x) => x[0] === id);
+  if (!r) return !m && card(id).pillar === p;
+  return r[1] === p && (!m || r[3] === "Everyone" || r[3].includes(m));
 }
 
 // A tiny card from the same pillar, for "Make it smaller".
