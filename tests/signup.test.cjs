@@ -139,13 +139,14 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   check(/Tap again/.test(await p.textContent(".sheet-host")), "delete asks for a second tap");
   await p.locator(".sheet-host button", { hasText: "Tap again" }).click(); await p.waitForTimeout(900);
   check(seen.some((x) => x.key === "POST /a/delete"), "and then deletes the account");
-  check(/Make an account/.test(await p.textContent("#settings")) && !/Face ID/.test(await p.textContent("#settings")), "then Settings offers making one (no Face ID sign-in)");
-  await shot("6b-settings-signed-out");
-  await p.click('#settings button[aria-label="Back to home"]'); await p.waitForTimeout(600);
+  // Deleting the account clears it off the phone and starts again at setup (alex 2026-12-04; tests/account-switch.test.cjs).
+  await p.waitForLoadState("load"); await p.waitForTimeout(2200);
+  check(/Welcome to Daydeck/.test(await p.textContent("body")) && !(await p.evaluate(() => (JSON.parse(localStorage.getItem("daydeck-account")) || {}).user)), "then the phone is back at the start, signed out");
+  await shot("6b-after-delete");
 
   // ---- An existing account on a new phone: email, code, then straight in ----
-  await p.evaluate(() => { localStorage.removeItem("daydeck-account"); });
-  await p.reload(); await p.waitForTimeout(1200);
+  await p.evaluate(() => { localStorage.removeItem("daydeck-account"); localStorage.setItem("daydeck", JSON.stringify({ v: 1, started: "2026-11-01", days: {}, seen: { note: "sleep", testInvite: 1 } })); });
+  await p.reload(); await p.waitForTimeout(2200);
   await p.fill("#acct input[type=email]", "josh@example.com"); await btn("Continue").click(); await p.waitForTimeout(500);
   await p.fill("#acct .acct-code-input", "123456"); await p.waitForTimeout(700);
   await p.waitForTimeout(600);

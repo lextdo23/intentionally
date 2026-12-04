@@ -105,6 +105,17 @@ const day = (n) => { const d = new Date(Date.now() - n * 864e5 - 4 * 3600e3); re
   const va = vaultOf("u1").data;
   check(va && !va.items["d:" + day(0)], "Mia's backup never got the test account's day");
 
+  // ---- Mia deletes her account: it's gone from the phone too, back to the start ----
+  await p.evaluate(async () => { const a = await import("./js/account.js"); a.deleteAccount(); });
+  await settle();
+  s = await S(); a = await acct();
+  check(!a.token && !a.user && !a.pic, "after deleting the account: no sign-in and no picture left");
+  check(!s.days || !Object.keys(s.days).length, "after deleting the account: none of her days are left on the phone");
+  check(await photo(day(2)) === null, "after deleting the account: her photo is gone");
+  check(/Welcome to Daydeck/.test(await p.textContent("body")), "the app is back at the start of setup (Welcome to Daydeck)");
+  check(s.tester && s.tester.code === "T-ABCD", "tester mode stays with the phone");
+  check(await p.evaluate(() => !!localStorage.getItem("daydeck-saved:test@example.com")), "the test account set aside on the phone is untouched");
+
   // ---- Delete everything clears every account kept on the phone ----
   await p.evaluate(async () => { await (await import("./js/photos.js")).wipe(); });
   check(await p.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith("daydeck-saved:")) && !localStorage.getItem("daydeck-owner")), "Delete everything removes the accounts set aside too");
