@@ -46,12 +46,20 @@ export function mem() {
 }
 
 // ---------------- which week, and is it ready ----------------
-// Sunday, once the day is ended: this week. Any other time: last week. Only from day 7, and only if anything was noted.
+// Sunday, once the day is ended: this week. Any other time: last week. From the Sunday of the week they started in,
+// however short (alex 2026-12-05: "it will just take info from wherever they started"), and only if anything was noted.
 export function readyWeek(k = dayKey()) {
   const st = store.get(), mon = weekStart(k);
   const w = keyDate(k).getDay() === 0 && st.days[k] && st.days[k].mood != null ? mon : addDays(mon, -7);
-  if (mem().seen[w] || !st.started || deck.dayOfUse(addDays(w, 6)) < 7) return null;
-  return week(w).some((x) => x.m != null) ? w : null;
+  if (mem().seen[w] || !st.started || addDays(w, 6) < st.started) return null;
+  return week(w).some((x) => x.m != null || doneCard(x.d)) ? w : null;
+}
+// Their first week, when it began Friday to Sunday: too little for the usual screens, so one screen gives back what
+// they did (each day's mood, the cards done) and says well done on starting; then the focus, to keep or change.
+export function shortWeek(w, st = store.get()) {
+  const s = st.started;
+  if (!s || s < w || s > addDays(w, 6)) return false;
+  return 7 - ((keyDate(s).getDay() + 6) % 7) < 4;   // days from the start to Sunday: Friday 3, Saturday 2, Sunday 1
 }
 function week(w) {
   const st = store.get();
@@ -73,7 +81,7 @@ export function build(w, replay = false) {
   const n = noted.length, max = Math.max(...ms), min = Math.min(...ms);
   const hard = n > 0 && ms.filter((m) => m <= 2).length > n / 2;
   const done = days.map((x) => ({ ...x, c: doneCard(x.d) })).filter((x) => x.c);
-  const D = { w, days, noted, n, max, min, hard, done, dates: weekDates(w), ms: days.map((x) => x.m) };
+  const D = { w, days, noted, n, max, min, hard, done, dates: weekDates(w), ms: days.map((x) => x.m), short: shortWeek(w, st) };
   D.light = noted.filter((x) => x.m === max).slice(-2);                    // best (or lightest) day(s), at most two
   D.top = max;
 
@@ -311,7 +319,7 @@ let open = null;
 export function openWrapped(w, onClose, opts = {}) {
   if (open) return;
   const R = opts.replay || null, D = build(w, !!R), m = mem();
-  const all = opts.only ? [["next", scrNext]] : [["name", scrName], D.best && ["best", scrBest], D.find && ["find", scrFind], D.works && ["works", scrWorks], !R && ["next", scrNext], ["poster", scrPoster], ["share", scrShare]].filter(Boolean);
+  const all = opts.only ? [["next", scrNext]] : D.short && !R ? [["start", scrStart]] : [["name", scrName], D.best && ["best", scrBest], D.find && ["find", scrFind], D.works && ["works", scrWorks], !R && ["next", scrNext], ["poster", scrPoster], ["share", scrShare]].filter(Boolean);
   const host = h("div.wr", { role: "dialog", "aria-modal": "true", "aria-label": "Your week" }), stage = h("div.wr-stage");
   host.append(stage); document.body.append(host); document.body.classList.add("in-wrap");
   const fit = () => host.style.setProperty("--ws", String(Math.min(1, innerWidth / 430, innerHeight / 932)));
@@ -585,6 +593,24 @@ function scrWorks(ctx, j) {
   const fan = fanEl(cards, { base: Wk.kind === "one" ? 0.8 : 1, onTap: (el) => { [...el.parentElement.children].forEach((x) => x.classList.toggle("love", x === el)); log("wrap_works_tap"); } });
   const el = frame(ctx, j, { c: Wk.c, lab: Wk.lab, tease: 3.6 }, Wk.big ? bigEl(Wk.big) : null, lineEl(Wk.line, Wk.big ? 0.6 : 0.4, Wk.big ? "" : "margin-top:0"), h("div.wr-pic", null, fan));
   log("wrap_works", Wk.kind);
+  return { el };
+}
+
+// ---- A short first week (started Friday to Sunday): what they did, and well done on starting ----
+function scrStart(ctx, j) {
+  const D = ctx.D, st = store.get(), m = mem();
+  const mine = D.days.filter((x) => x.k >= st.started);
+  const felt = mine.filter((x) => x.m != null).map((x) => `${dn(x.k)} felt ${word(x.m)}.`).join(" ");
+  const cards = D.done.map((x) => ({ tint: tint(x.c.pillar), tag: x.c.pillar, title: x.c.text, foot: (x.d.card.felt || []).join(" · "), id: x.c.id, ph: photos.has(x.k) ? x.k : null }));
+  if (cards.length) cards[cards.length - 1].top = true;
+  const did = cards.length === 1 ? "And you did your first card." : cards.length ? `And you did ${num(cards.length)} cards.` : "";
+  // Seen once shown, like the week's card; it isn't counted as a full week, so their first full week is still named so.
+  if (!m.seen[D.w]) { m.seen[D.w] = 1; store.save(); notify.sync(); }
+  const el = frame(ctx, j, { c: D.noted.length ? MC[D.top] : GOLD, lab: mine.length > 1 ? "Your first days" : "Your first day", tease: null },
+    bigEl("You've started", 0.4, 48), lineEl([felt, did].filter(Boolean).join(" ") || "You're set up and ready.", 0.6),
+    cards.length ? h("div.wr-pic", null, fanEl(cards.slice(-3), { base: 0.9 })) : null,
+    lineEl("Well done on starting. Next, your focus for the week ahead.", cards.length ? 1.8 : 0.9, "margin-top:auto"));
+  log("wrap_start", { n: D.noted.length, c: cards.length });
   return { el };
 }
 

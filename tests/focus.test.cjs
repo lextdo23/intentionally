@@ -94,10 +94,14 @@ const { serve, checker } = require("./helpers.cjs");
     const store = await import("./js/store.js"), f = await import("./js/focus.js"), u = await import("./js/util.js");
     const s = store.get(), k = u.dayKey(), o = {};
     o.tue = f.startFor("ask", "2026-12-01") === "2026-11-30";
-    o.thu = f.startFor("ask", "2026-12-03") === "2026-12-07" && f.startFor("setup", "2026-12-06") === "2026-12-07";
+    // alex 2026-12-05: always this week, ending on the coming Sunday.
+    o.thu = f.startFor("ask", "2026-12-03") === "2026-11-30" && f.startFor("setup", "2026-12-06") === "2026-11-30";
     o.recap = f.startFor("recap", "2026-12-06") === "2026-12-07" && f.startFor("recap", "2026-12-07") === "2026-12-07";
     const keep = JSON.parse(JSON.stringify(s.focus));
     s.focus.from = "2026-12-07"; o.early = f.early(k) && f.countWords(2, k) === "2 this week";
+    // Picked on the Saturday of this week: four can't be reached, so no "of 4".
+    s.focus.from = f.monday(k); s.focus.at = u.addDays(f.monday(k), 5); o.short = f.shortWeek(k) && f.countWords(2, k) === "2 this week";
+    s.focus.at = f.monday(k); o.full = !f.shortWeek(k) && f.countWords(2, k) === "2 of 4 this week";
     s.focus = keep;
     // A week card drawn Monday and ticked today fills today's spot too.
     const mon = u.addDays(k, -1), was = s.days[mon], wasT = s.days[k];
@@ -108,7 +112,9 @@ const { serve, checker } = require("./helpers.cjs");
     return o;
   });
   check(w.tue, "picked Monday to Wednesday, this week is week 1");
-  check(w.thu, "picked Thursday to Sunday, the fan counts from next Monday");
+  check(w.thu, "picked any day, the week is this week, ending on the coming Sunday");
+  check(w.short, "picked Friday to Sunday, it says \"2 this week\", never \"of 4\"");
+  check(w.full, "picked Monday, it counts \"2 of 4\"");
   check(w.recap, "changed at the recap, it starts the next Monday");
   check(w.early, "before then it says \"2 this week\", never \"of 4\"");
   check(w.ticks, "a week card ticked on a later day fills that day's spot");
