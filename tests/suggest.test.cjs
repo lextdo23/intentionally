@@ -45,6 +45,19 @@ const { checker, loadWorker, fakeSql } = require("./helpers.cjs");
   let r = await young.get("/a/f/suggest");
   check(r.status === 403, "and nothing before the 18+ tick");
 
+  // ---- Every new account starts with a friend request from alex waiting (alex 2026-12-04) ----
+  let all = await zoe.get("/a/f");
+  check(all.asksYou.length === 1 && all.asksYou[0].username === "alex", "a new account has a friend request from alex waiting");
+  check(!(await alex.get("/a/f")).asksYou.length, "alex's own account isn't sent one");
+  check(names(await zoe.get("/a/f/suggest")) === "", "while alex's request waits, nothing is suggested (the request is there instead)");
+  const keen = await mk("keen");
+  await keen.post("/a/f/answer", { username: "alex", yes: true });
+  all = await keen.get("/a/f");
+  check(all.friends.length === 1 && all.friends[0].username === "alex" && !all.asksYou.length, "Accept: friends with alex");
+  // The rest of this file is about suggestions, so everyone says Not now to alex first.
+  for (const p of [zoe, mia, josh, ella, priya, sam, tom, lena, quiet, shut]) await p.post("/a/f/answer", { username: "alex", yes: false });
+  check(!(await zoe.get("/a/f")).asksYou.length, "Not now: alex's request goes, quietly");
+
   // ---- Found Daydeck on their own, no friends yet: only alex ----
   r = await zoe.get("/a/f/suggest");
   check(r.ok && names(r) === "alex" && r.people[0].maker === true, "someone nobody invited, with no friends, is shown only alex (marked as the maker)");

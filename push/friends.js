@@ -61,8 +61,9 @@ export const PINGS = { gap: HOUR, quietFrom: 22, quietTo: 8, ttl: 6 * HOUR, bund
 export const LIMITS = { newAcct: 3 * DAY, friends: 150, waiting: 50, lookups: 60, invite: 14 * DAY, name: 30, season: 60, perDay: 10, feedDays: 14, suggest: 50, feedMax: 100, profileMax: 120, text: 200, caption: 280, comment: 280, commentsPerDay: 60, photo: 450000, face: 60000, set: 7, setBytes: 1400000 };
 const PICS = ["flower", "smile", "frog", "cat", "bunny", "bear", "chick", "sprout"];
 const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"];
-// The one person suggested to someone who found Daydeck on their own (alex 2026-11-28): alex, who made it.
-// A username change means changing it here too.
+// alex, who made Daydeck (alex's own personal account). Suggested to someone who found Daydeck on their own
+// (alex 2026-11-28), and every new account starts with a friend request from alex waiting (alex 2026-12-04:
+// "for new accounts, the @alex account isn't linked to my personal one"). A username change means changing it here too.
 export const MAKER = "alex";
 export const REASONS = ["hurtful", "sexual", "risk", "spam", "else"];
 const KEEP_DONE = 90 * DAY, HOLD_AT = 3;
@@ -215,6 +216,17 @@ export const friendMethods = {
   fBlocked(a, b) { return !!this.one("SELECT 1 AS x FROM blocks WHERE (owner = ? AND who = ?) OR (owner = ? AND who = ?)", a, b, b, a); },
   fIsPal(a, b) { return !!this.one("SELECT 1 AS x FROM pals WHERE a = ? AND b = ?", a, b); },
   fCount(id) { return this.one("SELECT COUNT(*) AS n FROM pals WHERE a = ?", id).n; },
+  // Too many friends to add another? alex (MAKER) is asked by every new account, so has no limit.
+  fFull(id) { return this.fCount(id) >= LIMITS.friends && !this.fIsMaker(id); },
+  fIsMaker(id) { const m = this.fByName(MAKER); return !!m && m.id === id; },
+  // A brand-new account (alex 2026-12-04): a friend request from alex waits for them on Friends, so everyone can be
+  // linked to alex in one tap (Accept), and friends stay two-way. Only once, as the account is made; nobody is told
+  // by notification (the new phone hasn't any yet). It counts on the Friends number like any request.
+  fWelcome(newId) {
+    const m = this.fByName(MAKER);
+    if (!m || m.id === newId) return;
+    this.sql.exec("INSERT OR IGNORE INTO asks (f, t, at) VALUES (?, ?, ?)", m.id, newId, Date.now());
+  },
   // Friends in common (alex 2026-11-25): only your own friends who are also theirs. Nobody new is ever shown.
   // Someone with "Show my friends" off is never shown as a friend in common, and their own profile shows none.
   // Sorted A to Z by what you'd see (name, else @username).
@@ -410,12 +422,12 @@ export const friendMethods = {
     if (state === "you") return { error: "yourself" };
     if (state === "friends" || state === "asked") return { ok: true, state };
     if (state === "asks_you") {           // they already asked you: saying "add" is saying yes
-      if (this.fCount(me.id) >= LIMITS.friends || this.fCount(them.id) >= LIMITS.friends) return { error: "full" };
+      if (this.fFull(me.id) || this.fFull(them.id)) return { error: "full" };
       this.fBefriend(me.id, them.id); return { ok: true, state: "friends" };
     }
     if (this.fProf(them.id).closed) return { error: "closed" };
-    if (this.one("SELECT COUNT(*) AS n FROM asks WHERE f = ?", me.id).n >= LIMITS.waiting) return { error: "too_many_waiting" };
-    if (this.fCount(me.id) >= LIMITS.friends) return { error: "full" };
+    if (this.one("SELECT COUNT(*) AS n FROM asks WHERE f = ?", me.id).n >= LIMITS.waiting && !this.fIsMaker(me.id)) return { error: "too_many_waiting" };
+    if (this.fFull(me.id)) return { error: "full" };
     const fresh = !this.one("SELECT 1 AS x FROM asks WHERE f = ? AND t = ?", me.id, them.id);
     this.sql.exec("INSERT OR IGNORE INTO asks (f, t, at) VALUES (?, ?, ?)", me.id, them.id, Date.now());
     if (fresh) await this.pAsk(me.id, them.id);   // they get told, in time, if their friend notifications are on
@@ -426,7 +438,7 @@ export const friendMethods = {
     const me = g.u, them = this.fByName(name);
     if (!them || !this.one("SELECT 1 AS x FROM asks WHERE f = ? AND t = ?", them.id, me.id)) return { error: "not_found", status: 404 };
     if (!yes) { this.sql.exec("DELETE FROM asks WHERE f = ? AND t = ?", them.id, me.id); return { ok: true, state: "none" }; }
-    if (this.fCount(me.id) >= LIMITS.friends || this.fCount(them.id) >= LIMITS.friends) return { error: "full" };
+    if (this.fFull(me.id) || this.fFull(them.id)) return { error: "full" };
     this.fBefriend(me.id, them.id);
     return { ok: true, state: "friends" };
   },

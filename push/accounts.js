@@ -457,6 +457,7 @@ export class Accounts extends DurableObject {
       const id = b64u(rand(16)), name = username.trim().toLowerCase();
       this.sql.exec("INSERT INTO users (id, handle, email, name, name_l, name_at, made) VALUES (?, ?, ?, ?, ?, ?, ?)", id, tk.handle, tk.email, name, name.toLowerCase(), t, t);
       user = this.one("SELECT * FROM users WHERE id = ?", id);
+      this.fWelcome(id);   // a friend request from alex waits for every new account (alex 2026-12-04)
     }
     if (k) this.sql.exec("INSERT INTO creds (id, user, jwk, alg, count, made, used) VALUES (?, ?, ?, ?, ?, ?, ?)", k.id, user.id, JSON.stringify(k.jwk), k.alg, k.count, t, 0);
     this.sql.exec("DELETE FROM tickets WHERE hash = ?", tkey);
