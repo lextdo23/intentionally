@@ -1927,3 +1927,9 @@ button.wc::after { content: ""; position: absolute; inset: -6px -2px; }   /* a b
 .stack:has(> .fbox) .stack-top { --w: 350px; }
 @media (prefers-reduced-motion: reduce) { .wc, .fb-cam, .fb-wash i, .fbox.fresh, .fbox.fresh .fb-wash, .fbox.fresh .fb-wash span, .fb-photo.dev { animation: none !important; } }
 .you-lv { margin-top: 24px; }
+/* A rest day's box: quiet, no colour wash, a moon in the middle. */
+.fbox.rest { background: #121214; }
+.fb-moon { width: 44px; height: 44px; border-radius: 50%; box-shadow: inset -10px -2px 0 0 var(--ink); transform: rotate(-20deg); opacity: .85; }
+.fbox.rest .fb-bot b { font-size: 17px; font-weight: 600; }
+/* Behind the box, a waiting card's body never shows below it. */
+.stack:has(> .fbox) .stack-top::after { height: 200px; }

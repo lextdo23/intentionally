@@ -402,7 +402,7 @@ function render(moment) {
   else if (!today.rest && !ended && !later.running(k) && deck.dealable().length >= 3) card = homeCard(null, { state: "down", onTap: needAM && hr < 15 ? () => { log("card_tap_start", "am"); startDay(); } : canDraw ? () => { log("card_tap_start", "draw"); drawNow(); } : null });
   // Done, with the fan: the box in the card's place (what they did, a photo, how the day moved).
   const fa = fo ? focus.fanEl(k) : null;
-  const box = fo && did ? focus.boxEl(k, { fresh: flown, develop: moment === "photo", onCam: cam }) : null;
+  const box = fo && did ? focus.boxEl(k, { fresh: flown, develop: moment === "photo", onCam: cam }) : fo && today.rest ? focus.restBox(k) : null;
   if (box) card = box;
 
   // A new level takes the moment: the greeting turns gold, "Level 4."
@@ -467,8 +467,8 @@ function render(moment) {
   const changeBtn = bedtime ? h("button.btn-quiet", { onclick: changeToday }, "Change today") : null;
   // "I'll do it at [Lunch · 12:30 pm ↕]" under a card still to do (js/when.js, alex 2026-12-01); tapping it changes today's only.
   const whenChip = c && !did && !ended ? when.homeLine(k, c, () => { notify.sync(); render(); }) : null;
-  const boxSlot = box ? h("div.undo-slot", null, palLine, invitedEl, shareCould ? h("button.add-photo.share-link", { onclick: () => moments.openShare({ day: k, item: "card", from: "home" }) },
-    friends.svg(18, [["path", { d: "M12 15V4M8 8l4-4 4 4" }], ["path", { d: "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" }]]), "Share with friends") : ended ? null : undoBtn()) : null;
+  const boxSlot = box ? h("div.undo-slot", null, palLine, invitedEl, shareCould ? h("button.add-photo.share-link", { onclick: () => moments.openShare({ day: k, item: today.rest ? "rest" : "card", from: "home" }) },
+    friends.svg(18, [["path", { d: "M12 15V4M8 8l4-4 4 4" }], ["path", { d: "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" }]]), "Share with friends") : ended || today.rest ? null : undoBtn()) : null;
   const slotEl = boxSlot || c && !ended ? boxSlot || h(`div.undo-slot${two || whenChip ? ".two" : ""}${still ? ".still" : ""}`, null, palLine, invitedEl || inviteEl, whenChip, shareLink, did ? undoBtn() : null)
     : palLine || invitedEl || shareLink || changeBtn ? h(`div.undo-slot${(shareLink || invitedEl) && changeBtn ? ".two" : ""}`, null, palLine, invitedEl, shareLink, changeBtn) : null;
   // Cards that happen later wait in a stack behind today's card (js/stack.js, alex 2026-11-27); tapping one brings it

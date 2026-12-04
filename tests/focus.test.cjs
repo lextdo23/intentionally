@@ -89,6 +89,31 @@ const { serve, checker } = require("./helpers.cjs");
   check(/Your focus this week/.test(txt) && /You can change it every Sunday, after your weekly recap\./.test(txt) && !/Start my week/.test(txt), "the picker says when it can change, and never \"Start my week\"");
   check(/Focus on Sitting less/.test(txt) && await p.locator(".fo-row.on").count() === 1 && await p.locator(".fo-row.on2").count() === 1, "the button names the focus, and both picks show");
 
+  // The rest of the week (alex 2026-12-04): late-week starts, week cards, rest days.
+  const w = await p.evaluate(async () => {
+    const store = await import("./js/store.js"), f = await import("./js/focus.js"), u = await import("./js/util.js");
+    const s = store.get(), k = u.dayKey(), o = {};
+    o.tue = f.startFor("ask", "2026-12-01") === "2026-11-30";
+    o.thu = f.startFor("ask", "2026-12-03") === "2026-12-07" && f.startFor("setup", "2026-12-06") === "2026-12-07";
+    o.recap = f.startFor("recap", "2026-12-06") === "2026-12-07" && f.startFor("recap", "2026-12-07") === "2026-12-07";
+    const keep = JSON.parse(JSON.stringify(s.focus));
+    s.focus.from = "2026-12-07"; o.early = f.early(k) && f.countWords(2, k) === "2 this week";
+    s.focus = keep;
+    // A week card drawn Monday and ticked today fills today's spot too.
+    const mon = u.addDays(k, -1), was = s.days[mon], wasT = s.days[k];
+    s.days[mon] = { card: { id: 460, hands: [[460]], done: true, ticks: [mon, k], felt: ["Enjoyed it"] } }; s.days[k] = {};
+    o.ticks = f.week(k).filter((d) => d.done).map((d) => d.k).join() === [mon, k].join();
+    s.days[k] = { rest: true }; o.rest = f.week(k).filter((d) => d.done).length === 1 && !!f.restBox(k);
+    s.days[mon] = was; s.days[k] = wasT; store.save();
+    return o;
+  });
+  check(w.tue, "picked Monday to Wednesday, this week is week 1");
+  check(w.thu, "picked Thursday to Sunday, the fan counts from next Monday");
+  check(w.recap, "changed at the recap, it starts the next Monday");
+  check(w.early, "before then it says \"2 this week\", never \"of 4\"");
+  check(w.ticks, "a week card ticked on a later day fills that day's spot");
+  check(w.rest, "a rest day fills no spot and gets its own quiet box");
+
   check(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await b.close(); server.close(); done();
 })();
