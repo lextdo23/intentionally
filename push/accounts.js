@@ -30,7 +30,7 @@ const TEST_ACCOUNTS = ["1dzDjM55YiVadq4ts7Cd-Y5TebrhCTz_wL4IGIFwEpY"];
 // Dev accounts (alex 2026-11-28: "make @test a dev account, so it can simulate days, simulate features"): by username,
 // lowercase. They get the Dev tools button (js/dev.js) and are always test accounts too, so they never reach tester data.
 // A username change drops them off. Tests can add more with the DEV_NAMES setting (commas between).
-const DEV_NAMES = ["test"];
+const DEV_NAMES = ["test", "test1"];   // @test1: alex 2026-12-04
 const BACKUP_MAX = 1500000;                        // about 1.5 MB of days; photos stay on the phone (later: their own store, see CLAUDE.md)
 
 // ---------------- Small helpers ----------------
@@ -183,8 +183,27 @@ const book = (env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("book"));
 const vault = (env, user) => env.VAULTS.get(env.VAULTS.idFromName(user));
 const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "") || null;
 
+// One-off clean-up (alex 2026-12-04, thread "Fix data carrying over between accounts"): alex's dev accounts @test and
+// @test2 got a copy of alex's own days, photos and picture through the shared-phone bug, and alex asked for both to be
+// deleted so @test can be made again fresh. Only accounts with these names made before the cutoff are deleted (exactly
+// as Delete account would), and the hold on their names is lifted, so the new @test made afterwards is never touched.
+// Safe to leave in or take out once it has run.
+// Moved to 01:29 UTC (alex 2026-12-04): the @test made at about 01:25 picked up the same copy again from the phone
+// (the phone's data had no owner yet), so it goes too; the next @test is made after this deploys, on a cleared phone.
+const PURGE = { names: ["test", "test2"], before: Date.parse("2026-12-04T01:29:00Z") };
+let purged = null;
+async function purgeOnce(b, env) {
+  for (const id of await b.purgeOld(PURGE.names, PURGE.before)) {
+    await vault(env, id).wipe();
+    const pk = await b.pAllOf(id);
+    if (pk.length && env.PHOTOS) await env.PHOTOS.delete(pk.map((k) => `u/${id}/${k}.jpg`));
+  }
+}
+
 export async function accounts(req, env, path, reply) {
   if (req.method === "OPTIONS") return reply(null);
+  purged ||= purgeOnce(book(env), env).catch(() => { purged = null; });
+  await purged;
   if (Number(req.headers.get("Content-Length") || 0) > BACKUP_MAX + 10000) return reply({ error: "too_big" }, 413);
   // Photo backup (photos.js): photos travel as their own bytes, not JSON.
   if (path === "/a/p" || path.startsWith("/a/p/")) return photoRoutes(req, env, path, book(env), bearer(req), reply, tellAlex);
@@ -503,10 +522,24 @@ export class Accounts extends DurableObject {
   async remove(token) {
     const u = await this.sessionUser(token);
     if (!u) return { error: "signed_out", status: 401 };
+    this.dropUser(u);
+    return { ok: true, user: u.id };
+  }
+  dropUser(u) {
     this.sql.exec("INSERT OR REPLACE INTO held (name_l, until) VALUES (?, ?)", u.name_l, Date.now() + NAME_HELD);
     this.fForget(u.id);
     for (const q of ["DELETE FROM creds WHERE user = ?", "DELETE FROM sessions WHERE user = ?", "DELETE FROM tickets WHERE user = ?", "DELETE FROM users WHERE id = ?"]) this.sql.exec(q, u.id);
-    return { ok: true, user: u.id };
+  }
+  // The one-off clean-up above (PURGE): accounts with these names made before the cutoff go, as Delete account does,
+  // and holds on these names from before the cutoff are lifted. Answers the ids deleted, so their backups and photos go too.
+  purgeOld(names, before) {
+    const ids = [];
+    for (const n of names) {
+      const u = this.one("SELECT id, name_l FROM users WHERE name_l = ? AND made < ?", n, before);
+      if (u) { this.dropUser(u); ids.push(u.id); this.sql.exec("DELETE FROM held WHERE name_l = ?", n); }
+      else this.sql.exec("DELETE FROM held WHERE name_l = ? AND until < ?", n, before + NAME_HELD);
+    }
+    return ids;
   }
 }
 

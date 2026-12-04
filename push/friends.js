@@ -64,6 +64,10 @@ const TINTS = ["#d9b3a6", "#cfc59b", "#a9c4b5", "#a9b9d6", "#c4b4c9", "#a9c9cf"]
 // The one person suggested to someone who found Daydeck on their own (alex 2026-11-28): alex, who made it.
 // A username change means changing it here too.
 export const MAKER = "alex";
+// alex's moments can each be for friends (as everyone's are) or for everyone on Daydeck (alex 2026-12-04, thread "Share
+// some @alex photos with everyone": "only specific photos i share to everyone and the others is just for friends").
+// A moment for everyone (data.aud "all") shows in every feed and on @alex's profile for anyone, nobody has to be
+// friends, and anyone may say "I see you" or comment. Only MAKER can share one.
 export const REASONS = ["hurtful", "sexual", "risk", "spam", "else"];
 const KEEP_DONE = 90 * DAY, HOLD_AT = 3;
 // The card looks a shared card can come from (alex 2026-11-25): each shows its own feed card on Friends.
@@ -160,6 +164,7 @@ export async function friendRoutes(req, path, body, b, token, reply) {
     case "POST /a/f/started": return out(b.fStarted(token));
     case "POST /a/f/friendboxes": return out(b.fFriendBoxes(token));
     case "POST /a/f/share": return out(b.mShare(token, body));
+    case "POST /a/f/aud": return out(b.mAud(token, String(body.id || ""), body.aud));
     case "POST /a/f/unshare": return out(b.mUnshare(token, String(body.id || "")));
     case "GET /a/f/feed": return out(b.mFeed(token));
     case "GET /a/f/moments": return out(b.mOf(token, q.get("u") || ""));
@@ -201,12 +206,13 @@ export const friendMethods = {
   // Your profile photo, unless alex has paused your sharing (then others see the smile).
   fFaceRow(id) { return this.one("SELECT 1 AS x FROM paused WHERE user = ?", id) ? null : this.one("SELECT v FROM faces WHERE user = ?", id); },
   // A profile photo: for you, your friends, and someone you've asked to be friends (so they know who's asking).
+  // alex's is for anyone, since alex's moments for everyone show in every feed (alex 2026-12-04).
   async fFace(token, name) {
     const g = await this.fGate(token, false); if (g.error) return g;
     const me = g.u, them = this.fByName(name);
     if (!them) return { error: "not_found", status: 404 };
     const mine = them.id === me.id;
-    const may = mine || (!this.fBlocked(me.id, them.id) && (this.fIsPal(me.id, them.id) || !!this.one("SELECT 1 AS x FROM asks WHERE f = ? AND t = ?", them.id, me.id)));
+    const may = mine || (!this.fBlocked(me.id, them.id) && (this.fIsPal(me.id, them.id) || this.fIsMaker(them.id) || !!this.one("SELECT 1 AS x FROM asks WHERE f = ? AND t = ?", them.id, me.id)));
     if (!may || this.fProf(them.id).pic !== "photo" || (!mine && !this.fFaceRow(them.id))) return { error: "not_found", status: 404 };
     const f = this.one("SELECT data, v FROM faces WHERE user = ?", them.id);
     return f ? { ok: true, data: f.data, v: f.v } : { error: "not_found", status: 404 };
@@ -215,6 +221,7 @@ export const friendMethods = {
   fBlocked(a, b) { return !!this.one("SELECT 1 AS x FROM blocks WHERE (owner = ? AND who = ?) OR (owner = ? AND who = ?)", a, b, b, a); },
   fIsPal(a, b) { return !!this.one("SELECT 1 AS x FROM pals WHERE a = ? AND b = ?", a, b); },
   fCount(id) { return this.one("SELECT COUNT(*) AS n FROM pals WHERE a = ?", id).n; },
+  fIsMaker(id) { const m = this.fByName(MAKER); return !!m && m.id === id; },
   // Friends in common (alex 2026-11-25): only your own friends who are also theirs. Nobody new is ever shown.
   // Someone with "Show my friends" off is never shown as a friend in common, and their own profile shows none.
   // Sorted A to Z by what you'd see (name, else @username).
@@ -276,7 +283,7 @@ export const friendMethods = {
     const asksYou = people("SELECT f AS id, at FROM asks WHERE t = ? ORDER BY at DESC", me.id).map((x) => this.fCard(x.u, { at: x.at, ...this.fCommonShort(me.id, x.u.id) }));
     const asked = people("SELECT t AS id, at FROM asks WHERE f = ? ORDER BY at DESC", me.id).map((x) => this.fCard(x.u, { at: x.at }));
     const blocked = people("SELECT who AS id, at FROM blocks WHERE owner = ? ORDER BY at DESC", me.id).map((x) => ({ username: x.u.name }));
-    return { ok: true, me: { ...this.fCard(me), season: p.season || "", adult: !!p.adult, closed: !!p.closed, hide: !!p.hide, friends: friends.length }, friends, asksYou, asked, blocked };
+    return { ok: true, me: { ...this.fCard(me), season: p.season || "", adult: !!p.adult, closed: !!p.closed, hide: !!p.hide, friends: friends.length, maker: this.fIsMaker(me.id) }, friends, asksYou, asked, blocked };
   },
 
   // Your name, "This season" line, picture, the 18+ tick, and the two switches (requests off, hide friends count).
@@ -389,10 +396,11 @@ export const friendMethods = {
     if (!them) return { error: "not_found", status: 404 };
     const state = this.fState(me.id, them.id), p = this.fProf(them.id);
     const common = this.fCommonShort(me.id, them.id);
-    if (state !== "friends" && state !== "you") return { ok: true, person: this.fCard(them, { state, ...common }) };
+    const maker = this.fIsMaker(them.id);   // alex's profile shows the moments shared with everyone to anyone
+    if (state !== "friends" && state !== "you") return { ok: true, person: this.fCard(them, { state, maker, ...(maker ? { hidden: !!this.one("SELECT 1 AS x FROM hides WHERE owner = ? AND who = ?", me.id, them.id) } : {}), ...common }) };
     const pal = this.one("SELECT at FROM pals WHERE a = ? AND b = ?", me.id, them.id);
     const hidden = !!this.one("SELECT 1 AS x FROM hides WHERE owner = ? AND who = ?", me.id, them.id);
-    return { ok: true, person: this.fCard(them, { state, season: p.season || "", friends: p.hide ? null : this.fCount(them.id), since: pal ? pal.at : null, hidden, ...common }) };
+    return { ok: true, person: this.fCard(them, { state, season: p.season || "", friends: p.hide ? null : this.fCount(them.id), since: pal ? pal.at : null, hidden, maker, ...common }) };
   },
   // Everyone you and they both know, for the full page you open by tapping "Friends with …".
   async fCommonAll(token, name) {
@@ -543,9 +551,32 @@ export const friendMethods = {
     const num = (v, lo, hi) => (typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 1000) / 1000)) : null);
     const c = kind === "photo" && body.crop && typeof body.crop === "object" ? body.crop : null;
     const crop = c && num(c.z, 1, 4) != null ? { x: num(c.x, 0, 1) ?? 0.5, y: num(c.y, 0, 1) ?? 0.5, z: num(c.z, 1, 4) } : null;
-    const data = { kind, text, pillar, col, status, cap, mood, feel, ph: kind === "photo" || kind === "week" || kind === "photos", look, pos, crop };
+    const aud = body.aud === "all" ? "all" : null;   // for everyone (only alex's; checked in mShare)
+    const data = { kind, text, pillar, col, status, cap, mood, feel, ph: kind === "photo" || kind === "week" || kind === "photos", look, pos, crop, aud };
     if (kind === "photos") Object.assign(data, { status: "Done", n: set ? set.length : null, days: setAt, of: setOf });
     return { day, item, photo: set ? set[0] : photo, set, edit: !!body.edit, data };
+  },
+  // Shared with everyone: one of alex's moments marked for everyone.
+  mPublic(row) { try { return JSON.parse(row.data).aud === "all" && this.fIsMaker(row.owner); } catch { return false; } },
+  // May I see this moment? My own; a friend's; or one of alex's for everyone, unless either of us blocked the other.
+  // Not someone else's while their sharing is paused or it's held back by reports.
+  mMay(meId, row) {
+    if (!row) return false;
+    if (row.owner === meId) return true;
+    if (this.fBlocked(meId, row.owner)) return false;
+    if (!this.fIsPal(meId, row.owner) && !this.mPublic(row)) return false;
+    return !this.one("SELECT 1 AS x FROM paused WHERE user = ?", row.owner) && !this.one("SELECT 1 AS x FROM mheld WHERE moment = ?", row.id);
+  },
+  // alex changes who a moment is for (friends or everyone), from its ••• menu; nobody is told.
+  async mAud(token, id, aud) {
+    const g = await this.fGate(token); if (g.error) return g;
+    const me = g.u;
+    if (!this.fIsMaker(me.id)) return { error: "not_found", status: 404 };
+    const row = this.one("SELECT * FROM moments WHERE id = ? AND owner = ?", id, me.id);
+    if (!row) return { error: "not_found", status: 404 };
+    const data = JSON.parse(row.data); data.aud = aud === "all" ? "all" : null;
+    this.sql.exec("UPDATE moments SET data = ? WHERE id = ?", JSON.stringify(data), id);
+    return { ok: true, moment: this.mOut(this.one("SELECT * FROM moments WHERE id = ?", id), me.id, me) };
   },
   mOut(row, meId, owner, extra = {}) {
     // Who said "I see you": the person who shared sees everyone; others see only themselves and their own friends.
@@ -561,6 +592,7 @@ export const friendMethods = {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, m = this.mClean(body || {});
     if (!m) return { error: "bad_moment" };
+    if (!this.fIsMaker(me.id)) m.data.aud = null;
     if (this.one("SELECT 1 AS x FROM paused WHERE user = ?", me.id)) return { error: "paused" };
     const t = Date.now(), had = this.one("SELECT id, at, data FROM moments WHERE owner = ? AND day = ? AND item = ?", me.id, m.day, m.item);
     // Editing (alex 2026-11-27): only a moment that's still there; it keeps its time, place in the feed, "I see you"s and
@@ -594,6 +626,12 @@ export const friendMethods = {
     const rows = this.rows(`SELECT * FROM moments WHERE at > ? AND (owner = ? OR (owner IN (SELECT b FROM pals WHERE a = ?) AND owner NOT IN (SELECT who FROM hides WHERE owner = ?)
       AND owner NOT IN (SELECT user FROM paused) AND id NOT IN (SELECT moment FROM mheld))) ORDER BY at DESC LIMIT ?`,
       since, me.id, me.id, me.id, LIMITS.feedMax);
+    // alex's moments for everyone, for people who aren't alex's friends (unless they hid alex's moments).
+    const maker = this.fByName(MAKER);
+    if (maker && maker.id !== me.id && !this.fIsPal(me.id, maker.id) && !this.one("SELECT 1 AS x FROM hides WHERE owner = ? AND who = ?", me.id, maker.id)) {
+      const pub = this.rows("SELECT * FROM moments WHERE owner = ? AND at > ? ORDER BY at DESC LIMIT ?", maker.id, since, LIMITS.feedMax).filter((r) => this.mMay(me.id, r));
+      if (pub.length) { rows.push(...pub); rows.sort((a, b) => b.at - a.at); rows.splice(LIMITS.feedMax); }
+    }
     const users = {};
     const who = (id) => (users[id] ||= this.one("SELECT * FROM users WHERE id = ?", id));
     return { ok: true, moments: rows.filter((r) => who(r.owner)).map((r) => this.mOut(r, me.id, who(r.owner))), comments: this.cNews(me.id, since) };
@@ -603,7 +641,12 @@ export const friendMethods = {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, them = this.fTarget(me, name);
     if (!them) return { error: "not_found", status: 404 };
-    if (them.id !== me.id && !this.fIsPal(me.id, them.id)) return { ok: true, moments: [] };
+    if (them.id !== me.id && !this.fIsPal(me.id, them.id)) {
+      // alex's profile: anyone sees the moments shared with everyone.
+      if (!this.fIsMaker(them.id)) return { ok: true, moments: [] };
+      const pub = this.rows("SELECT * FROM moments WHERE owner = ? ORDER BY at DESC LIMIT ?", them.id, LIMITS.profileMax).filter((r) => this.mMay(me.id, r));
+      return { ok: true, moments: pub.map((r) => this.mOut(r, me.id, them)) };
+    }
     if (them.id !== me.id && this.one("SELECT 1 AS x FROM paused WHERE user = ?", them.id)) return { ok: true, moments: [] };
     const rows = this.rows(`SELECT * FROM moments WHERE owner = ? ${them.id === me.id ? "" : "AND id NOT IN (SELECT moment FROM mheld)"} ORDER BY at DESC LIMIT ?`, them.id, LIMITS.profileMax);
     return { ok: true, moments: rows.map((r) => this.mOut(r, me.id, them)) };
@@ -618,8 +661,8 @@ export const friendMethods = {
   // A shared photo: only for its owner and their friends.
   async mPhoto(token, id, i = 0) {
     const g = await this.fGate(token); if (g.error) return g;
-    const me = g.u, row = this.one("SELECT owner FROM moments WHERE id = ?", id);
-    if (!row || (row.owner !== me.id && !this.fIsPal(me.id, row.owner))) return { error: "not_found", status: 404 };
+    const me = g.u, row = this.one("SELECT * FROM moments WHERE id = ?", id);
+    if (!this.mMay(me.id, row)) return { error: "not_found", status: 404 };
     const n = Number.isInteger(i) && i > 0 && i < LIMITS.set ? i : 0;   // a card's photos: 0 is the first, then 1, 2…
     const ph = this.one("SELECT data FROM mphotos WHERE moment = ?", n ? `${id}:${n}` : id);
     return ph ? { ok: true, data: ph.data } : { error: "not_found", status: 404 };
@@ -627,7 +670,7 @@ export const friendMethods = {
   async mSee(token, id, undo) {
     const g = await this.fGate(token); if (g.error) return g;
     const me = g.u, row = this.one("SELECT * FROM moments WHERE id = ?", id);
-    if (!row || (row.owner !== me.id && !this.fIsPal(me.id, row.owner))) return { error: "not_found", status: 404 };
+    if (!this.mMay(me.id, row)) return { error: "not_found", status: 404 };
     if (undo) this.sql.exec("DELETE FROM sees WHERE moment = ? AND who = ?", id, me.id);
     else {
       const fresh = !this.one("SELECT 1 AS x FROM sees WHERE moment = ? AND who = ?", id, me.id);
@@ -680,10 +723,7 @@ export const friendMethods = {
   cMoment(meId, id) {
     const row = this.one("SELECT * FROM moments WHERE id = ?", id);
     if (!row) return null;
-    if (row.owner === meId) return row;
-    if (!this.fIsPal(meId, row.owner) || this.fBlocked(meId, row.owner)) return null;
-    if (this.one("SELECT 1 AS x FROM paused WHERE user = ?", row.owner) || this.one("SELECT 1 AS x FROM mheld WHERE moment = ?", row.id)) return null;
-    return row;
+    return this.mMay(meId, row) ? row : null;   // your own, a friend's, or one of alex's for everyone
   },
   cAll(row, meId) {
     const owner = this.one("SELECT * FROM users WHERE id = ?", row.owner);

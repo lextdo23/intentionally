@@ -50,6 +50,9 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const pickPillars = async (p) => {
     for (const n of ["Friends", "Rest", "Work and study"]) await pickOne(p, n);
     await btn(p, "Next").click(); await p.waitForTimeout(450);
+    // The week's focus, straight after the pillars: picking one names the button.
+    await p.locator(".fo-row").first().click({ force: true });
+    await btn(p, "Focus on").click(); await p.waitForTimeout(450);
   };
 
   // ---------------- A new person, all the way through ----------------
@@ -89,6 +92,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     check(await top(p).locator('button.pill[aria-pressed="true"]').count() === 0 && /Pick 3 more/.test(await text(p)), "Not this one takes it off again");
     await pickPillars(p);
     check(await p.evaluate(() => JSON.parse(localStorage.getItem("daydeck")).pillars.every((x) => x.mindsets.length === 1)), "each pillar keeps where they're at");
+    check(await p.evaluate(() => { const f = JSON.parse(localStorage.getItem("daydeck")).focus; return !!(f && f.p === "Friends" && f.from); }), "the week's focus is picked straight after the pillars");
 
     const e = await text(p);
     check(/Keep your days safe/.test(e) && !/Make an account so/.test(e) && !(await top(p).locator(".acct-sun").count()), "the email screen is just the title and the box");

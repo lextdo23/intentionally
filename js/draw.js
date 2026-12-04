@@ -20,7 +20,6 @@ import * as later from "./later.js";
 import * as firstday from "./firstday.js";
 import * as guide from "./guide.js";
 import * as feeling from "./feeling.js";
-import { face as crumbFace } from "./crumbs.js";
 
 // Today's card moving between home and the draw (alex 2026-11-27, thread "Map the choppy morning flow"):
 // fly = home's card on its way into the hand; kept = the kept card on its way back down onto home.
@@ -370,29 +369,16 @@ function big(st, id, { own = false } = {}) {
     helpers.replaceChildren(...(el ? [el] : []));
   };
   drawWhen();
-  // The feeling first (js/feeling.js): a card that lifted them last time shows that memory; any other deck card asks
-  // "How are you right now?" (five faces, never needed), so tonight can show a true before and after.
-  const mem = own ? null : feeling.lastLift(id);
-  let nowFace = null;
-  const feel = own || later.isWeek(id) ? null : mem ? (() => {
+  // The feeling first (js/feeling.js): a card that lifted them last time shows that memory. "How are you right now?"
+  // was taken out (alex 2026-12-04): it crowded the card and cut its light off.
+  const mem = own || later.isWeek(id) ? null : feeling.lastLift(id);
+  const feel = mem ? (() => {
     log("kept_memory", deck.tid(id));
     return h("div.kept-mem", null, photos.has(mem.k) ? photos.img(mem.k) : null,
       h("div.t", null, "Last time you did this,", h("br"), h("b", null, feeling.memWords(mem)), ` · ${later.shortDate(mem.k)}`));
-  })() : (() => {
-    const row = h("div.faces.none", { role: "group", "aria-label": "How are you right now?" });
-    feeling.FACE_WORDS.forEach((w, f) => {
-      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => {
-        nowFace = nowFace === f ? null : f;
-        row.classList.toggle("none", nowFace == null);
-        row.querySelectorAll("button").forEach((x, i) => x.setAttribute("aria-pressed", String(i === nowFace)));
-      } }, crumbFace(f, 40), w[0].toUpperCase() + w.slice(1));
-      row.append(b);
-    });
-    return h("div.kept-now", null, h("span.q", null, "How are you right now?"), row);
-  })();
+  })() : null;
   const doneBtn = mainBtn("Done", true, () => {
     guide.kept();
-    if (feel && !mem) { if (nowFace != null) d.card.now = nowFace; else delete d.card.now; log("now_face", nowFace == null ? "skip" : nowFace); }
     if (own) { if (!boxes.useExtra("pick")) return; d.card.own = true; deck.shown([id], k); log("card_keep", { id: deck.tid(id), draw: 0, own: 1 }); }
     d.card.id = id; d.card.at = Date.now(); together.kept(k, id, d.card); store.save(); deck.unsave(id);
     if (st.when && !own) when.keep(k, st.when, st.whenHow);   // the time on "I'll do it at"
@@ -668,7 +654,7 @@ function spinner(el, rest, from = null) {
 // onPick(list) gets the picks ([] for "Not now"), onEnd() runs once it's all still.
 const SOFT = "cubic-bezier(.4,0,.2,1)";
 const HEAVY = ["Hard", "Drained me", "Not for me"];
-export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
+export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd, fly }) {
   const c = deck.card(id), el = lifter.querySelector(".home-card"), front = el.querySelector(".front");
   const rm = reduceMotion(), D = (ms) => (rm ? 0 : ms);
   document.body.classList.add("in-ask", "ask-open");   // ask-open hides the bottom pill until Done or Not now
@@ -791,6 +777,8 @@ export function askFelt(lifter, id, { mid, hide, onPick, onLand, onEnd }) {
     // As it lands, everything else comes back with it (alex 2026-11-26): the level row, the bottom pill, and what goes
     // under the card. Before, the pill came back while the card was still moving and the rest only after the redraw.
     setTimeout(() => { document.body.classList.remove("ask-open", "in-ask"); onLand && onLand(); }, D(WAIT + MOVE * 0.85));
+    // With the week's fan on home (js/focus.js), the card doesn't settle: once it's home it flies on into the fan.
+    if (fly) { setTimeout(() => { document.body.classList.remove("in-ask"); fly(onEnd); }, D(WAIT + MOVE + 300)); return; }
     setTimeout(() => el.classList.add("did"), D(WAIT + MOVE + HOLD));
     setTimeout(() => { document.body.classList.remove("in-ask"); lifter.style.willChange = ""; onEnd(); }, D(WAIT + ALL + 100));
   };

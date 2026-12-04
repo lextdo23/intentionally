@@ -163,9 +163,8 @@ const SHOTS = process.env.SHOTS === "1";
   await load((d) => { d[day(0)].card = { id: 88, at: Date.now() - 3600e3, done: true, how: 3, hands: [[88, 460, 57]], when: day(-6), plan: "pH" }; });
   check(/^Invited Mia and Josh$/.test((await p.innerText(".home-hold .invited-row").catch(() => "")).trim()), "under today's card: Invited Mia and Josh");
   check((await p.$$(".home-hold .invited-row .inv-faces > *")).length === 2, "with both their faces");
-  check(!(await p.$(".home-hold .add-photo")) && !!(await p.$(".home-hold .home-card .card-foot .card-cam")), "no Add a photo under the card: the camera sits in the done card");
-  const tickRight = await p.evaluate(() => { const f = document.querySelector(".home-hold .home-card .card-foot"), cam = f.querySelector(".card-cam"), t = f.querySelector(".tick-done"); return cam.getBoundingClientRect().right <= t.getBoundingClientRect().left; });
-  check(tickRight, "the camera sits just before the tick");
+  // Done: the box takes the card's place (the week's fan, alex 2026-12-04, for everyone), with the camera in it.
+  check(!(await p.$(".home-hold .add-photo:not(.share-link)")) && !!(await p.$("#home .fbox .fb-cam")), "no Add a photo under the card: the camera sits in the box");
   await shot("8-invited");
   await p.click(".home-hold .invited-row"); await p.waitForTimeout(800);
   check(/Invite friends/.test(await p.innerText(".sheet-host h2").catch(() => "")), "tapping it opens Invite friends");

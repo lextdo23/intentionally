@@ -76,7 +76,7 @@ const { serve, checker } = require("./helpers.cjs");
   const r = await p.evaluate(() => ({ a: JSON.parse(localStorage.getItem("daydeck-account")), s: JSON.parse(localStorage.getItem("daydeck")), flag: localStorage.getItem("dd-dev-sandbox"), real: localStorage.getItem("dd-dev-real") }));
   check(r.a.token === "REAL" && r.a.user.username === "test" && r.s.days["2026-11-01"] && r.s.started === "2026-11-01", "Back to my real account brings everything back as it was");
   check(!r.flag && !r.real, "and leaves nothing of the rehearsal behind");
-  check(!!(await p.$(".devbtn:not(.rehearse)")) && !(await p.$(".dev-banner")), "the usual DEV button, and no rehearsal line");
+  check(!(await p.$(".devbtn")) && !(await p.$(".dev-banner")), "back to the usual hidden DEV button, and no rehearsal line");
   check(!errors.length, "no errors on the page" + (errors.length ? ": " + errors.join("; ") : ""));
   await b.close(); server.close && server.close();
   done();
