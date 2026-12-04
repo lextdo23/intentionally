@@ -10,7 +10,8 @@ const fs = require("fs"), path = require("path");
 
   // ---- The service: only @test (and names on the list) is dev ----
   const src = fs.readFileSync(path.join(__dirname, "..", "push", "accounts.js"), "utf8");
-  check(/const DEV_NAMES = \["test"\]/.test(src), "@test is on the dev list");
+  check(/const DEV_NAMES = \[[^\]]*"test"[,\]]/.test(src), "@test is on the dev list");
+  check(/const DEV_NAMES = \[[^\]]*"test1"/.test(src), "@test1 is on the dev list (alex 2026-12-04)");
   const mod = await loadWorker(), made = {};
   const ns = (Cls) => ({ idFromName: (n) => n, get: (n) => made[Cls.name + n] ||= new Cls({ storage: { sql: fakeSql(), deleteAll: async () => {} } }, {}) });
   const book = ns(mod.Accounts).get("book");
