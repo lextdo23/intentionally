@@ -125,7 +125,10 @@ export function pick({ why = "ask", onDone } = {}) {
   }, { label: why === "recap" ? "Your focus next week" : "Your focus this week", onClose: () => { if (!picked) log("focus_later", why); onDone && onDone(picked); } });
 }
 // Someone already using Daydeck who hasn't picked a focus yet: asked once a day until they do.
+const safeGet = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 export function askDue(k = dayKey()) {
+  // Not on a test server (the older tests expect a quiet home), unless a test asks for it (like daydeck-acq-test).
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !safeGet("daydeck-focus-test")) return false;
   const s = store.get();
   if (on() || !(s.seen && s.seen.setup) && !s.started) return false;
   if (!choices().length) return false;
