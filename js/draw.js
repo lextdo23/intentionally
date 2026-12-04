@@ -587,13 +587,12 @@ export function homeCard(id, { state = "up", flip = false, felt = [], onTap, onD
   });
   return h("div.lifter", null, h("div.floater", { style: { animationDelay: `${-(t % 7000)}ms` } }, el));
 }
-// Where the light behind the card comes from, through the day (alex 2026-11-24): pale gold from the left in the
-// morning, marigold from above at midday, a deeper orange from the right in the evening. Smooth, never in steps.
+// Where the light behind the card comes from, through the day (alex 2026-11-24): from the left in the morning, from
+// above at midday, from the right in the evening. Smooth, never in steps. White, not orange (alex 2026-12-05).
 function sunlight(el) {
   const d = new Date(now()), hr = d.getHours() + d.getMinutes() / 60;
   const p = Math.min(1, Math.max(0, (hr - 6) / 15));
-  const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
-  const col = p < 0.5 ? mix([255, 190, 80], [255, 165, 31], p * 2) : mix([255, 165, 31], [255, 115, 35], (p - 0.5) * 2);
+  const col = [239, 237, 233];   // the app's ink
   el.style.setProperty("--cx", (-Math.cos(Math.PI * p)).toFixed(3));
   el.style.setProperty("--cy", (-(0.4 + 0.6 * Math.sin(Math.PI * p))).toFixed(3));
   el.style.setProperty("--cc", col.join(" "));
