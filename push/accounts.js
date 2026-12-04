@@ -183,8 +183,25 @@ const book = (env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("book"));
 const vault = (env, user) => env.VAULTS.get(env.VAULTS.idFromName(user));
 const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "") || null;
 
+// One-off clean-up (alex 2026-12-04, thread "Fix data carrying over between accounts"): alex's dev accounts @test and
+// @test2 got a copy of alex's own days, photos and picture through the shared-phone bug, and alex asked for both to be
+// deleted so @test can be made again fresh. Only accounts with these names made before the cutoff are deleted (exactly
+// as Delete account would), and the hold on their names is lifted, so the new @test made afterwards is never touched.
+// Safe to leave in or take out once it has run.
+const PURGE = { names: ["test", "test2"], before: Date.parse("2026-12-04T01:15:00Z") };
+let purged = null;
+async function purgeOnce(b, env) {
+  for (const id of await b.purgeOld(PURGE.names, PURGE.before)) {
+    await vault(env, id).wipe();
+    const pk = await b.pAllOf(id);
+    if (pk.length && env.PHOTOS) await env.PHOTOS.delete(pk.map((k) => `u/${id}/${k}.jpg`));
+  }
+}
+
 export async function accounts(req, env, path, reply) {
   if (req.method === "OPTIONS") return reply(null);
+  purged ||= purgeOnce(book(env), env).catch(() => { purged = null; });
+  await purged;
   if (Number(req.headers.get("Content-Length") || 0) > BACKUP_MAX + 10000) return reply({ error: "too_big" }, 413);
   // Photo backup (photos.js): photos travel as their own bytes, not JSON.
   if (path === "/a/p" || path.startsWith("/a/p/")) return photoRoutes(req, env, path, book(env), bearer(req), reply, tellAlex);
@@ -503,10 +520,24 @@ export class Accounts extends DurableObject {
   async remove(token) {
     const u = await this.sessionUser(token);
     if (!u) return { error: "signed_out", status: 401 };
+    this.dropUser(u);
+    return { ok: true, user: u.id };
+  }
+  dropUser(u) {
     this.sql.exec("INSERT OR REPLACE INTO held (name_l, until) VALUES (?, ?)", u.name_l, Date.now() + NAME_HELD);
     this.fForget(u.id);
     for (const q of ["DELETE FROM creds WHERE user = ?", "DELETE FROM sessions WHERE user = ?", "DELETE FROM tickets WHERE user = ?", "DELETE FROM users WHERE id = ?"]) this.sql.exec(q, u.id);
-    return { ok: true, user: u.id };
+  }
+  // The one-off clean-up above (PURGE): accounts with these names made before the cutoff go, as Delete account does,
+  // and holds on these names from before the cutoff are lifted. Answers the ids deleted, so their backups and photos go too.
+  purgeOld(names, before) {
+    const ids = [];
+    for (const n of names) {
+      const u = this.one("SELECT id, name_l FROM users WHERE name_l = ? AND made < ?", n, before);
+      if (u) { this.dropUser(u); ids.push(u.id); this.sql.exec("DELETE FROM held WHERE name_l = ?", n); }
+      else this.sql.exec("DELETE FROM held WHERE name_l = ? AND until < ?", n, before + NAME_HELD);
+    }
+    return ids;
   }
 }
 
