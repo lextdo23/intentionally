@@ -155,7 +155,7 @@ export function asked(k = dayKey()) { store.get().focusAsked = k; store.save(); 
 // Seven small cards, held like a hand, Monday's card first. Each done card fills the next spot (the letter is the
 // day it was done), so the first four fill silver-edged and the last three gold. Spots still to fill are dashed.
 // The whole fan floats gently (alex picked float), each card a beat after the one before.
-const ANG = 6.2, FW = 38, FH = 53, PIV = 240;   // degrees between cards, a card's size (5 by 7), how far below the pivot is
+const ANG = 1.51, FW = 38, FH = 53, PIV = 1200;   // degrees between cards, a card's size (5 by 7), how far below the pivot is (alex 2026-12-05: "more of a straight line", the same overlap; css/app.css .wc transform-origin matches)
 const ang = (i) => (i - 3) * ANG;
 function spot(i, d, onOpen) {
   const gold = i >= GOAL, st = { transform: `rotate(calc(${ang(i)}deg + var(--sp, 0deg)))`, "--a": `${ang(i)}deg`, "--i": i };
@@ -264,7 +264,7 @@ function drawLine(line) {
 // one smooth motion, never two speeds. Its thick edge flattens as it lifts, it takes on the feeling's colour on the way,
 // and the cards in the fan lean apart to make room, each on its own spring, nearest first. As it lands, the spot's edge
 // draws itself round the card. Reduce motion: it's just there.
-const SPREAD = 4.5, FALL = [0, 1, 0.62, 0.38, 0.24, 0.14, 0.08];
+const SPREAD = 4.5 * 293 / 1200, FALL = [0, 1, 0.62, 0.38, 0.24, 0.14, 0.08];   // SPREAD: the same push aside in points as the old curved fan (pivot 293 below)
 export function flyIn({ lifter, fa, k = dayKey(), tops, onLanded, onDone }) {
   const fan = fa && fa.querySelector(".fan"), n = fan ? fan.querySelectorAll(".wc.done").length : 0, slotEl = fan && fan.children[n];
   const card = lifter && lifter.querySelector(".home-card");

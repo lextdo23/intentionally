@@ -1842,18 +1842,22 @@ input[type=range].nudging::-moz-range-thumb { opacity: 0; }
    The fan sits right under Your days, the title as far above its cards as the count is below; today's card (or the box
    once it's done) sits under it. */
 #home.focus-home .home-mid { justify-content: flex-start; padding-top: 0; gap: 0; }
-#home.focus-home .home-hold > .undo-slot { margin-top: 16px; }   /* "I'll do it at" clear of the card's light */
+#home.focus-home .home-hold > .undo-slot { top: calc(100% - 22px); margin-top: 12px; }
+/* The card and "I'll do it at" under it are centred together between the count and the pill (alex 2026-12-05). The line
+   hangs below the card, so the padding stands in for it (12 + 44), less the 26 between the middle's foot and the pill and the card's 8-point lift. */
+#home.focus-home .home-hold { margin-block: auto; padding-bottom: 22px; }
 /* With the fan, a done card becomes the box, so a to-do card's space never needs "Add a photo" over "Not done yet":
    keeping 88 there only made fitCard shrink the card for empty space. */
 #home.focus-home .undo-slot.two { min-height: 44px; }
-.fa { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; margin: -4px auto 28px; flex: none; }   /* 28 under the count: the card's light needs room (alex 2026-12-04, "the spacing on the home page") */
-.fa-t { display: flex; gap: 8px; align-items: baseline; font-size: 17px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.fa { display: flex; flex-direction: column; align-items: center; gap: 0; width: 100%; margin: -4px auto 0; flex: none; }
+.fa-t { display: flex; gap: 8px; align-items: baseline; font-size: 17px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }   /* the words close to the hand (alex 2026-12-05) */
 .fa-t span { font-size: 15px; font-weight: 400; color: var(--dim); }
-.fa-l { font-size: 15px; line-height: 21px; color: var(--dim); margin-top: 26px; }   /* the outer cards' corners dip about 17 below the fan's box, so the count sits clear of them */
+.fa-l { font-size: 15px; line-height: 21px; color: var(--dim); margin-top: 10px; }
 .fa-l b { color: var(--sun); font-weight: 600; }
-.fan { position: relative; width: 266px; height: 80px; margin: -8px auto 0; }
+.fan { position: relative; width: 266px; height: 60px; margin: 0 auto; }
 .wc { position: absolute; left: 50%; bottom: 0; width: 38px; height: 53px; margin-left: -19px; border-radius: 6px; box-sizing: border-box; overflow: hidden; padding: 0;
-  transform-origin: 50% 293px; animation: wc-bob 4.2s ease-in-out infinite; animation-delay: calc(var(--i) * -.6s); }
+  transform-origin: 50% 1200px;   /* PIV in js/focus.js: almost a straight line (alex 2026-12-05) */
+  animation: wc-bob 4.2s ease-in-out infinite; animation-delay: calc(var(--i) * -.6s); }
 .wc.aim { border: 1.5px dashed rgba(212, 214, 219, .7); background: #0e0e0f; }
 .wc.aim.au { border-color: rgba(255, 165, 31, .7); }
 .wc.done { background: linear-gradient(180deg, var(--p) 0%, var(--k) 38%, var(--k) 100%); box-shadow: 0 0 0 1.5px #d4d6db, 0 4px 10px rgba(0, 0, 0, .6); }
