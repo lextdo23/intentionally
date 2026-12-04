@@ -37,7 +37,7 @@ function toHour(hr) {   // the simulated day (it starts at 4am, like dayKey), at
   const d = keyDate(dayKey()); d.setHours(hr, 0, 0, 0); if (hr < 4) d.setDate(d.getDate() + 1);
   shift((d.getTime() - now()) / DAY);
 }
-function realTime() { T().offset = 0; setOffsetDays(0); store.save(); }
+export function realTime() { T().offset = 0; setOffsetDays(0); store.save(); }
 
 // ---------- Simulated check-ins, written like the real ones ----------
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -66,6 +66,8 @@ export function eveningFor(k, mood = 3 + Math.floor(Math.random() * 3)) {
 export function fullDay(k) { morningFor(k); cardDoneFor(k); eveningFor(k); }
 export function restFor(k) { const d = day(k); delete d.card; d.rest = true; }
 export function clearDay(k) { delete store.get().days[k]; }
+// Today empty again, with the clock at 8 am on the simulated day, so home starts at Start your day.
+export function startToday() { toHour(8); clearDay(dayKey()); }
 // ---------- Types of day (alex 2026-11-29: "simulate types of days") ----------
 // Each type writes the day the way a person having that day would: how they slept, the card, how it felt, the evening.
 // mood 0-6 (Awful … Great), rested 0-4, hours asleep, card: "done" / "drawn" / "rest" / null, felt words.
@@ -94,7 +96,32 @@ export function typedDay(k, type) {
     if (T0.card === "done" && d.card && d.card.id) Object.assign(d.card, { done: true, felt: T0.felt.slice(), how: deck.howFromFelt(T0.felt) });
   }
   if (!T0.noEvening && T0.mood != null) eveningFor(k, T0.mood);
+  if (crumbsOnDays()) crumbsFor(k);
 }
+// ---------- Crumbs (alex 2026-12-04: "simulate crumbs too") ----------
+// A few crumbs through a day, near how the day went (or anywhere when there's no evening yet); today's stay before now.
+// Uses the day as it is, so a real today is never marked made up.
+const CRUMB_HOURS = [9, 11, 13, 15, 17, 19, 21];
+const CRUMB_NOTES = ["Coffee with a friend", "Long meeting", "Walked home", "Tired after lunch", "Good chat", ""];
+export function crumbsFor(k, n = 2 + Math.floor(Math.random() * 3)) {
+  const d = store.get().days[k] || day(k), mood = d.mood, at = keyDate(k), list = (d.crumbs = d.crumbs || []);
+  const hours = CRUMB_HOURS.filter((hr) => { const t = new Date(at); t.setHours(hr, Math.floor(Math.random() * 50), 0, 0); return t.getTime() < now(); });
+  for (const hr of hours.sort(() => Math.random() - 0.5).slice(0, n).sort((a, b) => a - b)) {
+    const t = new Date(at); t.setHours(hr, Math.floor(Math.random() * 50), 0, 0);
+    if (list.some((c) => c.t === t.getTime())) continue;
+    const near = mood != null ? band(mood) : 1 + Math.floor(Math.random() * 3);
+    const f = Math.random() < 0.1 ? -1 : Math.max(0, Math.min(4, near + Math.floor(Math.random() * 3) - 1));
+    const note = Math.random() < 0.3 ? CRUMB_NOTES[Math.floor(Math.random() * CRUMB_NOTES.length)] : "";
+    list.push(note ? { t: t.getTime(), f, n: note } : { t: t.getTime(), f });
+  }
+  list.sort((a, b) => a.t - b.t);
+  if (!list.length) delete d.crumbs;
+}
+export function clearCrumbs(k) { const d = store.get().days[k]; if (d) delete d.crumbs; }
+// Made-up days (types of day, week and month) get crumbs too while this is on. Kept on this phone only.
+export const crumbsOnDays = () => !!T().crumbs;
+export function setCrumbsOnDays(on) { T().crumbs = !!on; store.save(); }
+
 // A week of days, oldest first, ending yesterday.
 export const WEEKS = {
   good: { name: "Good week", days: ["good", "great", "okay", "good", "rest", "good", "great"] },
@@ -231,6 +258,17 @@ export function setLevel(lv, { quiet = true } = {}) {
 // so locks and unlocks can be seen as a new person would (levels.isOpen reads it).
 export const strict = () => !!T().strict;
 export function setStrict(on) { T().strict = !!on; store.save(); }
+// Takes away boxes waiting to be opened (alex 2026-12-04: "make boxes to open removable"): level boxes are skipped as
+// if opened (nothing inside is given), friend boxes are dropped. One at a time (level boxes first), or all.
+export function removeBox(all = false) {
+  const m = store.get().levels = store.get().levels || {}, b = store.get().boxes = store.get().boxes || {};
+  let n = 0;
+  while ((all || n < 1) && levels.packsWaiting() > 0) { m.opened = (m.opened || 0) + 1; n++; }
+  while ((all || n < 1) && b.friend && b.friend.length) { b.friend.shift(); n++; }
+  if (b.friend && !b.friend.length) delete b.friend;
+  store.save();
+  return n;
+}
 export function giveBox() { const m = store.get().levels = store.get().levels || {}; m.opened = (m.opened || 0) - 1; store.save(); }
 export function resetTips() { const m = store.get().levels = store.get().levels || {}; m.tips = {}; m.keepAll = false; store.save(); }
 
@@ -276,7 +314,10 @@ export function open(rerender) {
           row(b("8 am", () => toHour(8)), b("1 pm", () => toHour(13)), b("8 pm", () => toHour(20)), b("11 pm", () => toHour(23)), b("Real time", realTime))),
         sec("Today", h("p.dev-now", null, today),
           row(b("Morning check-in", () => morningFor(k)), b("Draw card", () => drawFor(k)), b("Card done", () => cardDoneFor(k)), b("Evening check-in", () => eveningFor(k))),
-          row(b("Full day", () => fullDay(k)), b("Rest day", () => restFor(k)), b("Full day, then next day", () => { fullDay(k); shift(1); }), b("Clear today", () => clearDay(k)))),
+          row(b("Full day", () => fullDay(k)), b("Rest day", () => restFor(k)), b("Full day, then next day", () => { fullDay(k); shift(1); }), b("Clear today", () => clearDay(k))),
+          // alex 2026-12-04: "start from the start… capture what it's like to check in": an empty today at 8 am, so home
+          // shows Start your day and the real morning runs from the card.
+          row(b("Start today from the beginning", () => startToday(), { shut: true }))),
         sec("Type of day", h("p.dev-now", null, "Today becomes:"),
           row(...Object.entries(DAY_TYPES).map(([id, x]) => b(x.name, () => typedDay(k, id)))),
           h("p.dev-now", null, "The last 7 days become:"),
@@ -300,7 +341,13 @@ export function open(rerender) {
         sec("Levels", h("p.dev-now", null, `Level ${lv.level} · ${lv.into} of ${lv.need} points · ${boxesWaiting()} ${boxesWaiting() === 1 ? "box" : "boxes"} waiting`),
           row(b("− 1 level", () => setLevel(lv.level - 1)), b("+ 1 level (with its moment)", () => setLevel(lv.level + 1, { quiet: false }), { shut: true })),
           row(...[1, 2, 3, 4, 5, 6, 8].map((n) => b(`Level ${n}`, () => setLevel(n)))),
-          row(b("Give a box", giveBox), chip("Open a box", () => { if (boxesWaiting() < 1) giveBox(); openBox(redo); }))),
+          row(b("Give a box", giveBox), chip("Open a box", () => { if (boxesWaiting() < 1) giveBox(); openBox(redo); })),
+          row(b("Remove a box", () => removeBox()), b("Remove all boxes", () => removeBox(true)))),
+        sec("Crumbs", h("p.dev-now", null, `${crumbs.isOn() ? "On" : "Off"} · ${crumbs.ofDay(k).length} today`),
+          row(crumbs.isOn() ? b("Turn Crumbs off", () => crumbs.setOn(false, "dev")) : b("Turn Crumbs on", () => crumbs.setOn(true, "dev")),
+            b("Add a few to today", () => crumbsFor(k)), b("Last 7 days", () => { for (let i = 7; i >= 1; i--) crumbsFor(addDays(k, -i)); }), b("Clear today's crumbs", () => clearCrumbs(k))),
+          h("label.dev-switch", null, h("input", { type: "checkbox", checked: crumbsOnDays(), onchange: (e) => { setCrumbsOnDays(e.target.checked); draw(); } }),
+            h("span", null, h("b", null, "Crumbs on made-up days"), h("br"), "Types of day, week and month drop a few crumbs too."))),
         sec("Features",
           h("label.dev-switch", null, h("input", { type: "checkbox", checked: strict(), onchange: (e) => { setStrict(e.target.checked); redo(); draw(); } }),
             h("span", null, h("b", null, "Real levels"), h("br"), "Off: everything open. On: each feature opens only at its level, like a new person.")),
