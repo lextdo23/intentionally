@@ -38,6 +38,9 @@ const SHOTS = process.env.SHOTS;
   // The level row left home for the pill's ring (alex 2026-12-03), and You no longer has it either (alex 2026-12-05).
   await p.locator("#pill .pill-tab[data-tab=you]").click({ force: true }); await p.waitForTimeout(600);
   check(await p.locator("#you .lv-row").count() === 0 && await p.locator("#pill .lv-tag").count() === 1, "You has no level row; the pill keeps the ring and tag");
+  await p.evaluate(() => document.querySelectorAll(".tip-layer").forEach((e) => e.remove()));   // a level tip waits over the page here
+  await p.locator("#pill .lv-tag").click({ force: true }); await p.waitForTimeout(700);
+  check(await p.locator("#levels").count() === 1, "tapping the Level tag on the pill opens Your levels");
   await p.reload(); await p.waitForTimeout(900);
 
   async function openOne(tag) {

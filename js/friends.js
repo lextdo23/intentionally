@@ -143,6 +143,12 @@ export async function setPings(on, from) {
   log("friend_pings", on ? "on_" + (from || "settings") : "off");
   return true;
 }
+// alex's own profile tabs (alex 2026-12-05: "a toggle to turn off this so i can take a screenshot and people won't
+// think they will have personal and everyone"): Settings → Social, only on the @alex account, kept on this phone only.
+// Off, alex's own You shows the profile everyone else has ("What you've shared", every moment in one grid). Friends
+// looking at alex's profile still see the two tabs.
+export function makerTabs() { return !local.noTabs; }
+export function setMakerTabs(on) { if (on) delete local.noTabs; else local.noTabs = 1; keep(); log("maker_tabs", on ? 1 : 0); redrawYou(); }
 // First-time setup's Social switch (js/setup.js, alex 2026-11-26). The service only takes the switch once someone has
 // ticked 18+ on Friends, which comes later, so setup keeps the choice here; checkPings follows it from then on.
 export function choosePings(on) { local.pings = !!on; keep(); log("friend_pings", on ? "on_setup" : "off_setup"); }
@@ -713,8 +719,9 @@ function profileBody(p, isMe, close, list) {
     return h("div.fr-prof", null, kids);
   }
   const first = (p.name || "").split(" ")[0] || "@" + p.username;
-  if (mine ? data && data.me.maker : p.maker) {
-    // alex's own account (alex 2026-12-04): two tabs, Personal (friends only) and Everyone.
+  if (mine && data && data.me.maker && makerTabs()) {
+    // alex's own account (alex 2026-12-04): two tabs, Personal (friends only) and Everyone. Only alex sees them
+    // (alex 2026-12-05); alex's friends get the usual profile with just the friends-only moments, below.
     const tab = (v, label) => h("button", { type: "button", role: "tab", "aria-selected": String(profTab === v), onclick: () => { if (profTab === v) return; profTab = v; log("prof_tab", v === "all" ? 1 : 0); redrawYou(); pages.forEach((x) => x.refresh && x.refresh()); } }, label);
     kids.push(h("div.seg.fr-prof-tabs", { role: "tablist", "aria-label": "Moments" }, tab("personal", "Personal"), tab("all", "Everyone")));
     const part = list && list.filter((m) => (m.aud === "all") === (profTab === "all"));
@@ -727,6 +734,7 @@ function profileBody(p, isMe, close, list) {
     return h("div.fr-prof", null, kids);
   }
   kids.push(h("h2.fr-sec-head.big", null, mine ? "What you've shared" : `${first}'s moments`));
+  if (!mine && p.maker && list) list = list.filter((m) => m.aud !== "all");   // alex's friends: Personal only (alex 2026-12-05)
   const g = list && moments.grid(list, { ...p, mine });
   if (g) kids.push(g);
   else if (list) kids.push(h("p.fr-note.left", null, mine ? "Moments you share with friends will show here." : "Nothing shared yet. When they share a moment, it'll show here."));

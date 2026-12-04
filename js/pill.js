@@ -16,7 +16,7 @@ import * as account from "./account.js";
 import { openSettings } from "./settings.js";
 import * as friends from "./friends.js";
 import * as moments from "./moments.js";
-import { ring, notYet, notYetLabel, closeNotYet } from "./path.js";
+import { ring, notYet, notYetLabel, closeNotYet, openLevels } from "./path.js";
 import * as levels from "./levels.js";
 
 const TABS = ["today", "friends", "you"];
@@ -71,7 +71,7 @@ export function start(today) {
   bubble = h("span.pill-bubble", { "aria-hidden": "true" });
   slot = h("div.pill-act");
   nav = h("nav", { id: "pill", "aria-label": "Main" }, bubble,
-    TABS.map((t) => h("button.pill-tab", { type: "button", "data-tab": t, "aria-label": LABEL[t], onclick: () => go(t) }, ICON[t]())),
+    TABS.map((t) => h("button.pill-tab", { type: "button", "data-tab": t, "aria-label": LABEL[t], onclick: (e) => (t === "you" && lv && e.target.closest(".lv-tag") ? openLevels(() => { if (tab === "you") drawYou(); }) : go(t)) }, ICON[t]())),
     slot);
   document.body.append(nav);
   document.body.classList.add("has-pill");
