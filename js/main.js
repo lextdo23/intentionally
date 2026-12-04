@@ -406,6 +406,12 @@ function render(moment) {
   const sub = h("p.greet-line", null, mo && mo[1] ? mo[1] : line);
   let taps = 0, tapT = 0;
   const mark = h("div.dd-mark", null, wordmark(36));
+  // Dev accounts: press and hold the wordmark to open Dev tools (the DEV button is hidden unless switched on, js/dev.js).
+  let holdT = 0;
+  const unhold = () => clearTimeout(holdT);
+  mark.addEventListener("pointerdown", () => { unhold(); if (dev.isDev()) holdT = setTimeout(() => { taps = 0; dev.open(() => render()); }, 700); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((e) => mark.addEventListener(e, unhold));
+  mark.addEventListener("contextmenu", (e) => { if (dev.isDev()) e.preventDefault(); });
   mark.addEventListener("click", () => { const n = Date.now(); taps = n - tapT < 600 ? taps + 1 : 1; tapT = n; if (taps >= 5) { taps = 0; testOn = !testOn; st.test.on = testOn; store.save(); render(); } });
   // No greeting or narration on Today (alex 2026-11-23): the card and the button say what's next. The words only show
   // for a moment ("Level 4.") and, in the first week, as a short hint.

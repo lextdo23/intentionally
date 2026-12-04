@@ -167,10 +167,13 @@ export function addWeekCard(k) {
   d.card = { id, hands: [[id]], done: true, ticks: [f], felt: ["Enjoyed it"], how: deck.howFromFelt(["Enjoyed it"]) };
   return true;
 }
-// Takes away waiting cards made here (only on made-up days), so the stack can be built again.
+// Takes away every card waiting behind today's card, so the stack can be built again (alex 2026-12-04: it only took
+// made-up ones, so a card really drawn on the dev account stayed). Only on a dev account, whose days are made up
+// for testing. Friends' invites stay: they live on the service ("Not this time" answers those).
 export function clearStack(k) {
+  if (!isDev()) return 0;
   const days = store.get().days; let n = 0;
-  for (const x of later.stack(k)) { const d = days[x.f]; if (d && d.dev && d.card) { delete d.card; n++; } }
+  for (const x of later.stack(k)) { const d = days[x.f]; if (d && d.card && d.card.id === x.id) { delete d.card; n++; } }
   return n;
 }
 
@@ -194,9 +197,15 @@ export function giveBox() { const m = store.get().levels = store.get().levels ||
 export function resetTips() { const m = store.get().levels = store.get().levels || {}; m.tips = {}; m.keepAll = false; store.save(); }
 
 // ---------- The button and the sheet ----------
+// Hidden unless switched on in Dev tools (alex 2026-12-04: "make the dev button hidden"), so a dev phone looks like
+// anyone's. Press and hold the daydeck wordmark on Today to open Dev tools. Kept on this phone only (st.test.showBtn).
+// A rehearsal always shows it, so there's a clear way back to the real account.
+export const showBtn = () => !!T().showBtn;
+export function setShowBtn(on) { T().showBtn = !!on; store.save(); }
 export function button(rerender) {
   if (!isDev()) return null;
   banner();
+  if (!sandbox.on() && !showBtn()) return null;
   return h("button.devbtn" + (sandbox.on() ? ".rehearse" : ""), { "aria-label": "Dev tools", onclick: () => open(rerender) }, sandbox.on() ? "DEV · NEW" : "DEV");
 }
 
@@ -249,6 +258,8 @@ export function open(rerender) {
           h("label.dev-switch", null, h("input", { type: "checkbox", checked: strict(), onchange: (e) => { setStrict(e.target.checked); redo(); draw(); } }),
             h("span", null, h("b", null, "Real levels"), h("br"), "Off: everything open. On: each feature opens only at its level, like a new person.")),
           h("p.dev-now", null, levels.UNLOCKS.map((u) => `${u.name} (${u.level}) ${levels.isOpen(u.id) ? "open" : "locked"}`).join(" · ")),
+          h("label.dev-switch", null, h("input", { type: "checkbox", checked: showBtn(), onchange: (e) => { setShowBtn(e.target.checked); redo(); draw(); } }),
+            h("span", null, h("b", null, "Show the DEV button"), h("br"), "Off: hidden. Press and hold the daydeck wordmark on Today to open Dev tools.")),
           row(b("Forget seen unlocks", resetTips), b("Replay day-one lights", guide.begin))),   // js/guide.js
         sec("Go through a flow", h("p.dev-now", null, "Opens the real screen, on today."),
           row(chip("Morning check-in", () => morning(redo)), chip("Draw your card", () => { const d = store.day(k); if (d.card && d.card.id && !d.card.done) delete d.card; openDraw(redo); }), chip("Evening check-in", () => evening(redo)))),

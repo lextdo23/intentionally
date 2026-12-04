@@ -30,7 +30,7 @@ const TEST_ACCOUNTS = ["1dzDjM55YiVadq4ts7Cd-Y5TebrhCTz_wL4IGIFwEpY"];
 // Dev accounts (alex 2026-11-28: "make @test a dev account, so it can simulate days, simulate features"): by username,
 // lowercase. They get the Dev tools button (js/dev.js) and are always test accounts too, so they never reach tester data.
 // A username change drops them off. Tests can add more with the DEV_NAMES setting (commas between).
-const DEV_NAMES = ["test"];
+const DEV_NAMES = ["test", "test1"];   // @test1: alex 2026-12-04
 const BACKUP_MAX = 1500000;                        // about 1.5 MB of days; photos stay on the phone (later: their own store, see CLAUDE.md)
 
 // ---------------- Small helpers ----------------
@@ -188,7 +188,9 @@ const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Beare
 // deleted so @test can be made again fresh. Only accounts with these names made before the cutoff are deleted (exactly
 // as Delete account would), and the hold on their names is lifted, so the new @test made afterwards is never touched.
 // Safe to leave in or take out once it has run.
-const PURGE = { names: ["test", "test2"], before: Date.parse("2026-12-04T01:15:00Z") };
+// Moved to 01:29 UTC (alex 2026-12-04): the @test made at about 01:25 picked up the same copy again from the phone
+// (the phone's data had no owner yet), so it goes too; the next @test is made after this deploys, on a cleared phone.
+const PURGE = { names: ["test", "test2"], before: Date.parse("2026-12-04T01:29:00Z") };
 let purged = null;
 async function purgeOnce(b, env) {
   for (const id of await b.purgeOld(PURGE.names, PURGE.before)) {
