@@ -478,7 +478,7 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 .pick-note:empty { display: none; }
 /* The card that asks where you're at (alex 2026-11-29, style 2 "dealt from the glow"): a Daydeck card over a dark shade. */
 .pc-host { position: fixed; inset: 0; z-index: 12; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
-.pc-shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .72); }
+.pc-shade { position: absolute; inset: 0; background: rgba(10, 10, 11, .6); backdrop-filter: blur(14px) saturate(.6); -webkit-backdrop-filter: blur(14px) saturate(.6); }   /* frosted: the page stays, its words don't compete (alex 2026-12-05) */
 .pc-glow { position: absolute; left: 50%; bottom: -260px; width: 760px; height: 520px; translate: -50% 0; border-radius: 50%; opacity: 0; pointer-events: none;
   background: radial-gradient(closest-side, rgba(255, 165, 31, .55), rgba(255, 120, 20, .18) 55%, transparent 100%); filter: blur(10px); }
 .pc-stack { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); pointer-events: none; }
@@ -508,8 +508,8 @@ input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 
 /* The small deck above Next: one marigold back for each pillar answered. */
 .pick-deck { position: relative; width: 44px; height: 62px; align-self: center; margin-bottom: 4px; }
 .pick-deck:empty { visibility: hidden; }
-.pick-deck i { position: absolute; inset: 0; border-radius: 6px; background: var(--sun); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 6px rgba(0, 0, 0, .5); }
-.pick-deck i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 30%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+.pick-deck i { position: absolute; inset: 0; border-radius: 3px;   /* the dealt card's 16 corner, shrunk with it, so it never changes shape as it lands */ background: var(--sun); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 2px 6px rgba(0, 0, 0, .5); }
+.pick-deck i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 26%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
   background: radial-gradient(35.2% 35.2% at 64.8% 50%, var(--sun) 98%, transparent 100%), #141416; }
 @media (prefers-reduced-motion: reduce) { .pc-corona { transition: none; } }
 .mini-deck { position: relative; width: 120px; height: 178px; align-self: center; margin: 8px 0 16px; }
